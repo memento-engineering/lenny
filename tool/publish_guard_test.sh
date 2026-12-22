@@ -246,6 +246,18 @@ expect_status 66
 expect_line "$ERR" 'publish_scrub: FAIL patterns:'
 pass
 
+case_name='scrub: refuses when grep cannot read its patterns'
+mkdir -p "$TEST_ROOT/scrub-malformed"
+cp -f "$SCRUB" "$TEST_ROOT/scrub-malformed/publish_scrub.sh"
+printf '[\n' >"$TEST_ROOT/scrub-malformed/publish_scrub.txt"
+run_script "$REPO" "$TEST_ROOT/scrub-malformed/publish_scrub.sh" \
+  packages/leonard_beta
+expect_status 1
+expect_line "$ERR" \
+  'publish_scrub: FAIL packages/leonard_beta: grep could not read it'
+expect_empty "$OUT"
+pass
+
 # Compared byte for byte: a command substitution would drop a trailing empty
 # line, and an empty pattern matches every line.
 case_name='the pattern file holds four portable patterns'
