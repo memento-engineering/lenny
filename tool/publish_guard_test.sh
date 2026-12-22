@@ -264,6 +264,46 @@ expect_status 1
 expect_line "$ERR" 'publish_scrub: FAIL --all: no publishable package'
 pass
 
+case_name='refuses a package whose CHANGELOG names the register'
+run_guard leonard_theta-v0.1.0
+expect_status 1
+expect_line "$ERR" 'publish_scrub: FAIL packages/leonard_theta/CHANGELOG.md:3:'
+expect_line "$ERR" 'publish_guard: FAIL scrub:'
+pass
+
+case_name='refuses a package that names an ADR in lib'
+run_guard leonard_kappa-v0.1.0
+expect_status 1
+expect_line "$ERR" \
+  'publish_scrub: FAIL packages/leonard_kappa/lib/leonard_kappa.dart:1:'
+expect_line "$ERR" 'publish_guard: FAIL scrub:'
+pass
+
+case_name='passes a package that mentions A2UI'
+run_guard leonard_iota-v0.1.0
+expect_status 0
+expect_line "$OUT" 'publish_guard: ok scrub:'
+expect_line "$OUT" 'publish_guard: PASS leonard_iota-v0.1.0'
+expect_reads
+pass
+
+case_name='passes a clean package with near-miss words'
+run_guard leonard_lambda-v0.1.0
+expect_status 0
+expect_line "$OUT" 'publish_guard: PASS leonard_lambda-v0.1.0'
+expect_empty "$ERR"
+pass
+
+case_name='refuses a tag when the scrub script is missing'
+mkdir -p "$TEST_ROOT/guard-alone/tool"
+cp -f "$SCRIPT" "$TEST_ROOT/guard-alone/tool/publish_guard.sh"
+run_script "$REPO" "$TEST_ROOT/guard-alone/tool/publish_guard.sh" \
+  leonard_beta-v0.3.0 packages/leonard_beta
+expect_status 1
+expect_line "$ERR" 'publish_guard: FAIL scrub:' 'is missing'
+expect_line "$OUT" 'publish_guard: ok changelog:'
+pass
+
 case_name='serves every pub.dev read from the fake curl'
 cat "$TEST_ROOT"/logs/case-*.log >"$TEST_ROOT/all-reads.log"
 case_log="$TEST_ROOT/all-reads.log"
