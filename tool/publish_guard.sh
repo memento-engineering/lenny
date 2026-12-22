@@ -2,26 +2,30 @@
 # Refuses a release tag whose package does not match it, before the publish
 # workflow opens any publishing path (lenny#the-publish-workflow-guards-every-
 # tag-before-it-publishes, enforcing items 3 and 5 of
-# memento-engineering#a-release-is-a-bump-pr-then-a-guarded-tag-push).
+# memento-engineering#a-release-is-a-bump-pr-then-a-guarded-tag-push, and
+# lenny#the-publish-guard-refuses-internal-references-in-package-text).
 #
 #   publish_guard.sh <tag> [<package directory>]
 #
 # The working directory is the repository root. The tag is
 # `<package>-v<version>`; without a directory the package is looked up under
-# packages/ then grid_assets/. Four checks all run, so one run names every
+# packages/ then grid_assets/. Five checks all run, so one run names every
 # mismatch:
 #
 #   name        the pubspec names the tag's package
 #   version     the pubspec version is exactly the tag's version
 #   changelog   CHANGELOG.md has a `## <version>` (or `## [<version>]`) heading
+#   scrub       README.md, CHANGELOG.md, lib/ and example/ match no pattern of
+#               tool/publish_scrub.txt
 #   dependency  each runtime dependency that is a sibling package of this
 #               repository has the version its own pubspec declares listed on
 #               pub.dev (dev_dependencies and dependency_overrides are not read)
 #
 # Each pass prints `publish_guard: ok <check>: <detail>` to stdout and each
-# failure `publish_guard: FAIL <check>: <detail>` to stderr. A pub.dev listing
-# that cannot be read, or a dependency list that cannot be parsed, fails
-# (fail closed).
+# failure `publish_guard: FAIL <check>: <detail>` to stderr. publish_scrub.sh,
+# beside this script, names each line it matches on stderr too. A pub.dev
+# listing that cannot be read, a dependency list that cannot be parsed, or a
+# scrub that is missing or cannot run, fails (fail closed).
 #
 # Exit: 0 every check passed; 1 a check failed; 64 usage or a malformed tag;
 # 69 curl or jq is missing.
@@ -166,6 +170,22 @@ else
     ok changelog "$changelog has a '## $tag_version' heading"
   else
     fail changelog "$changelog has no '## $tag_version' heading"
+  fi
+fi
+
+# --- scrub -------------------------------------------------------------------
+
+scrub="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/publish_scrub.sh"
+if [[ ! -f "$scrub" || ! -x "$scrub" ]]; then
+  fail scrub "$scrub is missing"
+else
+  scrub_status=0
+  "$scrub" "$dir" >/dev/null || scrub_status=$?
+  if [[ "$scrub_status" -eq 0 ]]; then
+    ok scrub "$dir carries no internal reference"
+  else
+    fail scrub \
+      "$dir carries internal references or could not be read (exit $scrub_status)"
   fi
 fi
 

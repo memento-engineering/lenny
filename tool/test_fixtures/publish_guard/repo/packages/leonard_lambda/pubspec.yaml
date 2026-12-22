@@ -1,0 +1,5 @@
+name: leonard_lambda
+description: publish_guard fixture; its text holds near-misses of every scrub pattern.
+version: 0.1.0
+environment:
+  sdk: ^3.11.0

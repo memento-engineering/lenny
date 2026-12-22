@@ -47,7 +47,9 @@ jobs:
   # memento-engineering#a-release-is-a-bump-pr-then-a-guarded-tag-push, checked
   # at publish time so a tag pushed by any route is held to it: the guard
   # refuses a tag whose pubspec, CHANGELOG or published sibling dependencies do
-  # not match it. It runs for every package; release-gate requires it.
+  # not match it, or whose package text carries an internal reference
+  # (tool/publish_scrub.sh). It runs for every package; release-gate requires
+  # it.
   guard:
     needs: parse
     runs-on: ubuntu-latest

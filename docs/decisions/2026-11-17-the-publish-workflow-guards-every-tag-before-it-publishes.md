@@ -15,7 +15,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-publish-guard-refuses-internal-references-in-package-text
   bead: lenny-xn84u
   legacy-id: null
 ---

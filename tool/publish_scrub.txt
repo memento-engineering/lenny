@@ -1,0 +1,4 @@
+ADR-?[0-9]
+(^|[^[:alnum:]_])(the[[:space:]]+register|decision(-|[[:space:]]+)register)([^[:alnum:]_]|$)
+(^|[^[:alnum:]_])A[0-9]{1,2}([^[:alnum:]_]|$)
+(^|[^[:alnum:]_])spike([^[:alnum:]_]|$)
