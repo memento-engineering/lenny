@@ -16,6 +16,7 @@ register:
   updates: []
   obsoleted-by: null
   updated-by:
+    - one-shared-parser-reads-a-pubspecs-top-level-scalars
     - the-publish-guard-refuses-internal-references-in-package-text
   bead: lenny-xn84u
   legacy-id: null

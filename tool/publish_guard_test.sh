@@ -8,6 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 SCRIPT="$ROOT/tool/publish_guard.sh"
 SCRUB="$ROOT/tool/publish_scrub.sh"
+PARSER="$ROOT/tool/pubspec_scalar.sh"
 FIXTURES="$ROOT/tool/test_fixtures/publish_guard"
 REPO="$FIXTURES/repo"
 PUB_DEV="$FIXTURES/pub_dev"
@@ -20,6 +21,8 @@ for script in "$SCRIPT" "$SCRUB"; do
   }
   bash -n "$script"
 done
+# Sourced, never executed, so it needs no executable bit.
+bash -n "$PARSER"
 
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/publish-guard-test.XXXXXX")"
 cleanup() {
@@ -145,6 +148,23 @@ expect_reads() {
     fail_case "expected pub.dev reads: $*"
 }
 
+# Writes package $2 under $1/packages/: a pubspec with the whole publish_to
+# line $3, or none when it is empty, and a README holding the line $4.
+write_package() {
+  local root="$1" name="$2" publish_to="$3" readme="$4"
+  local dir="$root/packages/$name"
+  mkdir -p "$dir"
+  {
+    printf 'name: %s\n' "$name"
+    printf 'description: A package the publish scrub test writes.\n'
+    printf 'version: 0.1.0\n'
+    if [[ -n "$publish_to" ]]; then
+      printf '%s\n' "$publish_to"
+    fi
+  } >"$dir/pubspec.yaml"
+  printf '%s\n' "$readme" >"$dir/README.md"
+}
+
 case_name='passes a tag whose version, changelog and siblings check out'
 run_guard leonard_beta-v0.3.0 packages/leonard_beta
 expect_status 0
@@ -229,6 +249,7 @@ pass
 case_name='scrub: refuses when grep cannot read its patterns'
 mkdir -p "$TEST_ROOT/scrub-malformed"
 cp -f "$SCRUB" "$TEST_ROOT/scrub-malformed/publish_scrub.sh"
+cp -f "$PARSER" "$TEST_ROOT/scrub-malformed/pubspec_scalar.sh"
 printf '[\n' >"$TEST_ROOT/scrub-malformed/publish_scrub.txt"
 run_script "$REPO" "$TEST_ROOT/scrub-malformed/publish_scrub.sh" \
   packages/leonard_beta
@@ -276,6 +297,64 @@ expect_status 1
 expect_line "$ERR" 'publish_scrub: FAIL --all: no publishable package'
 pass
 
+# Each opted-out README is a hit, so a package scanned by mistake is named.
+case_name='scrub --all: skips publish_to none in every form it is written'
+tree="$TEST_ROOT/opted-out"
+write_package "$tree" opted_plain 'publish_to: none' 'See ADR-7.'
+write_package "$tree" opted_single "publish_to: 'none'" 'See ADR-7.'
+write_package "$tree" opted_double 'publish_to: "none"' 'See ADR-7.'
+write_package "$tree" opted_plain_comment \
+  'publish_to: none # internal' 'See ADR-7.'
+write_package "$tree" opted_single_comment \
+  "publish_to: 'none' # internal" 'See ADR-7.'
+write_package "$tree" opted_double_comment \
+  'publish_to: "none" # internal' 'See ADR-7.'
+write_package "$tree" open_clean '' 'Clean text.'
+run_script "$tree" "$SCRUB" --all
+expect_status 0
+expect_line "$OUT" 'publish_scrub: PASS packages/open_clean'
+expect_empty "$ERR"
+expect_no_mention "$OUT" opted_
+pass
+
+case_name='scrub --all: scans a package whose publish_to is not exactly none'
+tree="$TEST_ROOT/not-opted-out"
+write_package "$tree" open_nonesuch 'publish_to: nonesuch' 'Clean text.'
+write_package "$tree" open_url \
+  'publish_to: https://pub.example.com' 'Clean text.'
+write_package "$tree" open_unset '' 'Clean text.'
+run_script "$tree" "$SCRUB" --all
+expect_status 0
+expect_empty "$ERR"
+expect_line "$OUT" 'publish_scrub: PASS packages/open_nonesuch'
+expect_line "$OUT" 'publish_scrub: PASS packages/open_url'
+expect_line "$OUT" 'publish_scrub: PASS packages/open_unset'
+pass
+
+# No opt-out can be read from it, so it is scanned. It holds no publish_to
+# line, so the case also passes for root, which reads a file whatever its mode.
+case_name='scrub --all: scans a package whose pubspec cannot be read'
+tree="$TEST_ROOT/unreadable"
+write_package "$tree" open_unreadable '' 'Clean text.'
+chmod 000 "$tree/packages/open_unreadable/pubspec.yaml"
+run_script "$tree" "$SCRUB" --all
+expect_status 0
+expect_line "$OUT" 'publish_scrub: PASS packages/open_unreadable'
+pass
+
+case_name='scrub: refuses when the pubspec parser is missing'
+mkdir -p "$TEST_ROOT/scrub-no-parser"
+cp -f "$SCRUB" "$TEST_ROOT/scrub-no-parser/publish_scrub.sh"
+cp -f "$ROOT/tool/publish_scrub.txt" \
+  "$TEST_ROOT/scrub-no-parser/publish_scrub.txt"
+for argument in packages/leonard_beta --all; do
+  run_script "$REPO" "$TEST_ROOT/scrub-no-parser/publish_scrub.sh" "$argument"
+  expect_status 66
+  expect_line "$ERR" 'publish_scrub: FAIL helper:' pubspec_scalar.sh
+  expect_empty "$OUT"
+done
+pass
+
 case_name='refuses a package whose CHANGELOG names the register'
 run_guard leonard_theta-v0.1.0
 expect_status 1
@@ -309,11 +388,23 @@ pass
 case_name='refuses a tag when the scrub script is missing'
 mkdir -p "$TEST_ROOT/guard-alone/tool"
 cp -f "$SCRIPT" "$TEST_ROOT/guard-alone/tool/publish_guard.sh"
+cp -f "$PARSER" "$TEST_ROOT/guard-alone/tool/pubspec_scalar.sh"
 run_script "$REPO" "$TEST_ROOT/guard-alone/tool/publish_guard.sh" \
   leonard_beta-v0.3.0 packages/leonard_beta
 expect_status 1
 expect_line "$ERR" 'publish_guard: FAIL scrub:' 'is missing'
 expect_line "$OUT" 'publish_guard: ok changelog:'
+pass
+
+case_name='refuses a tag when the pubspec parser is missing'
+mkdir -p "$TEST_ROOT/guard-no-parser/tool"
+cp -f "$SCRIPT" "$TEST_ROOT/guard-no-parser/tool/publish_guard.sh"
+run_script "$REPO" "$TEST_ROOT/guard-no-parser/tool/publish_guard.sh" \
+  leonard_beta-v0.3.0 packages/leonard_beta
+expect_status 69
+expect_line "$ERR" 'publish_guard: FAIL tools:' pubspec_scalar.sh
+expect_empty "$OUT"
+expect_reads
 pass
 
 case_name='serves every pub.dev read from the fake curl'

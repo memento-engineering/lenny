@@ -12,8 +12,9 @@
 # comment and no empty line: an empty pattern matches every line.
 #
 # `--all`, run from the repository root, scrubs every publishable package: a
-# directory one level under packages/ or grid_assets/ whose pubspec.yaml does
-# not read `publish_to: none`.
+# directory one level under packages/ or grid_assets/ whose pubspec.yaml's
+# publish_to value, read by pubspec_scalar.sh beside this script, is not
+# exactly `none`.
 #
 # A clean package prints `publish_scrub: PASS <directory>` to stdout. Each
 # matched line prints `publish_scrub: FAIL <file>:<line>:<text>` to stderr. A
@@ -21,7 +22,7 @@
 #
 # Exit: 0 every package is clean; 1 a package matched or could not be read, or
 # --all found no publishable package; 64 usage or no such directory; 66 the
-# pattern file cannot be read.
+# pattern file or pubspec_scalar.sh cannot be read.
 #
 # Runs under the bash 3.2 and BSD grep macOS ships: no mapfile, associative
 # arrays or case-folding expansions, and no `\b` in a pattern.
@@ -43,6 +44,13 @@ if [[ ! -f "$patterns" || ! -r "$patterns" || ! -s "$patterns" ]]; then
   printf 'publish_scrub: FAIL patterns: cannot read %s\n' "$patterns" >&2
   exit 66
 fi
+
+scalar_parser="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/pubspec_scalar.sh"
+if [[ ! -f "$scalar_parser" || ! -r "$scalar_parser" ]]; then
+  printf 'publish_scrub: FAIL helper: cannot read %s\n' "$scalar_parser" >&2
+  exit 66
+fi
+source "$scalar_parser"
 
 # Scrubs package directory $1. Returns 1 when it matched or could not be read.
 scrub() {
@@ -98,7 +106,7 @@ found=0
 for package in packages/*/ grid_assets/*/; do
   pubspec="${package}pubspec.yaml"
   [[ -f "$pubspec" ]] || continue
-  if grep -E -q "^publish_to:[[:space:]]*['\"]?none" "$pubspec"; then
+  if [[ "$(read_scalar "$pubspec" publish_to)" == none ]]; then
     continue
   fi
   found=$((found + 1))

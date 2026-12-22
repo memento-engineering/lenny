@@ -28,7 +28,8 @@
 # scrub that is missing or cannot run, fails (fail closed).
 #
 # Exit: 0 every check passed; 1 a check failed; 64 usage or a malformed tag;
-# 69 curl or jq is missing.
+# 69 curl or jq is missing, or pubspec_scalar.sh beside this script cannot be
+# read.
 #
 # Runs under the bash 3.2 macOS ships: no mapfile, associative arrays or
 # case-folding expansions.
@@ -46,6 +47,13 @@ if ! command -v curl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   printf 'publish_guard: FAIL tools: requires curl and jq on PATH\n' >&2
   exit 69
 fi
+
+scalar_parser="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/pubspec_scalar.sh"
+if [[ ! -f "$scalar_parser" || ! -r "$scalar_parser" ]]; then
+  printf 'publish_guard: FAIL tools: cannot read %s\n' "$scalar_parser" >&2
+  exit 69
+fi
+source "$scalar_parser"
 
 tag="$1"
 if [[ ! "$tag" =~ $TAG_PATTERN ]]; then
@@ -65,42 +73,6 @@ ok() {
 fail() {
   printf 'publish_guard: FAIL %s: %s\n' "$1" "$2" >&2
   failed=1
-}
-
-# Drops leading and trailing whitespace from $1.
-trim() {
-  local value="$1"
-  value="${value#"${value%%[![:space:]]*}"}"
-  value="${value%"${value##*[![:space:]]}"}"
-  printf '%s' "$value"
-}
-
-# Drops one pair of surrounding single or double quotes from $1.
-unquote() {
-  local value="$1"
-  if [[ ${#value} -ge 2 ]]; then
-    if [[ "$value" == \"*\" || "$value" == \'*\' ]]; then
-      value="${value:1:${#value}-2}"
-    fi
-  fi
-  printf '%s' "$value"
-}
-
-# Prints the value of the first line of pubspec $1 starting `$2:`, without
-# surrounding whitespace, a trailing ` #` comment or one pair of quotes.
-# Prints nothing when no such line exists.
-read_scalar() {
-  local file="$1" field="$2" line value
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    if [[ "$line" == "$field:"* ]]; then
-      value="${line#"$field:"}"
-      value="${value%% #*}"
-      value="$(trim "$value")"
-      unquote "$value"
-      return 0
-    fi
-  done <"$file"
-  return 0
 }
 
 # --- directory ---------------------------------------------------------------
