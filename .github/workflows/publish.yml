@@ -12,6 +12,13 @@ name: Publish to pub.dev
 # published by hand — the tag path only works once the toggle exists — so a
 # package's initial version carries no tag by design.
 #
+# A run that fails with "publishing from github is not enabled" or
+# "Authentication failed!" (exit 65) means that package's toggle is off.
+# Only an uploader of the package can turn the toggle on, so the failure goes
+# to the owner and is not retried while the toggle is off. Once the toggle is
+# on, `gh run rerun <id>` reruns the failed run. The pushed tag stays valid
+# and is not pushed again.
+#
 # Most members live under `packages/`; `leonard_grid_assets` is a standalone
 # station pack under `grid_assets/` and is NOT a workspace member, so the
 # publish directory is looked up, never assumed.
