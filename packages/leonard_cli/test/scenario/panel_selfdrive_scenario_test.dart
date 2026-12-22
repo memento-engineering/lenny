@@ -137,6 +137,41 @@ void main() {
     }
   });
 
+  test('manual smoke states what a passing run needs', () {
+    // Code font and line wrapping are presentation, not content.
+    final String source = manualSmoke
+        .readAsStringSync()
+        .replaceAll('`', '')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    for (final String expected in <String>[
+      "export SWIFT_INFER_MODEL='qwen3.8-27b-8bit' # required",
+      'export PANEL_SELFDRIVE_BEAD_ID=',
+      'one name that pins both harnesses',
+      'about 30 turns at roughly 48 s each, inside the 30-minute wall clock',
+      'qwen3.6-35b-a3b-8bit does not finish',
+      'Close every browser tab on localhost:9101 before a run',
+      '?dtdUri=null makes every Leonard call time out',
+      'refuses to start unless that bead is open or in progress',
+      'Drive the panel yourself before blaming the model',
+      'leonard_drive.dart observe',
+      'leonard_drive.dart invoke',
+      'swift-infer telemetry for the errors the panel redacts',
+    ]) {
+      expect(source, contains(expected), reason: 'missing $expected');
+    }
+    for (final String retired in <String>[
+      'optional default',
+      'export PANEL_SELFDRIVE_MODEL_ID',
+      'lenny-f7nx.4',
+    ]) {
+      expect(source, isNot(contains(retired)), reason: 'retained $retired');
+    }
+    expect(
+      source.split('## Manual remainder').last,
+      contains('PANEL_SELFDRIVE_BEAD_ID'),
+    );
+  });
+
   test(
     'receipt verifier redacts a token leak and treats the endpoint as configuration',
     () async {
