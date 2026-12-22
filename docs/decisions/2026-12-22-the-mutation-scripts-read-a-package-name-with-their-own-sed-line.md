@@ -25,9 +25,10 @@ register:
 
 `lenny#one-shared-parser-reads-a-pubspecs-top-level-scalars` has a title that
 reads as repository-wide, while its ruling names only the publish guard and the
-scrub. The two mutation scripts read a package's name from its pubspec
-themselves, each with its own sed line. No entry says whether they should move
-to the shared parser.
+scrub. The two mutation scripts, `tool/run_mutation_flutter.sh` and
+`packages/leonard_cli/lib/assets/tools/leonard/run_mutation.sh`, read a
+package's name from its pubspec themselves, each with its own sed line. No
+entry says whether they should move to the shared parser.
 
 ## Decision Outcome
 
