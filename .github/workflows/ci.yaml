@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: ./tool/publish_scrub.sh --all
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.8'

@@ -1,0 +1,5 @@
+name: leonard_iota
+description: publish_guard fixture; it mentions A2UI, which is no internal reference.
+version: 0.1.0
+environment:
+  sdk: ^3.11.0

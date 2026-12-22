@@ -1,0 +1,6 @@
+name: leonard_mu
+description: publish_guard fixture; unpublishable, so its hit is not scanned.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.11.0
