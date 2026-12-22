@@ -249,6 +249,7 @@ pass
 case_name='scrub: refuses when grep cannot read its patterns'
 mkdir -p "$TEST_ROOT/scrub-malformed"
 cp -f "$SCRUB" "$TEST_ROOT/scrub-malformed/publish_scrub.sh"
+cp -f "$PARSER" "$TEST_ROOT/scrub-malformed/pubspec_scalar.sh"
 printf '[\n' >"$TEST_ROOT/scrub-malformed/publish_scrub.txt"
 run_script "$REPO" "$TEST_ROOT/scrub-malformed/publish_scrub.sh" \
   packages/leonard_beta
@@ -328,6 +329,17 @@ expect_empty "$ERR"
 expect_line "$OUT" 'publish_scrub: PASS packages/open_nonesuch'
 expect_line "$OUT" 'publish_scrub: PASS packages/open_url'
 expect_line "$OUT" 'publish_scrub: PASS packages/open_unset'
+pass
+
+# No opt-out can be read from it, so it is scanned. It holds no publish_to
+# line, so the case also passes for root, which reads a file whatever its mode.
+case_name='scrub --all: scans a package whose pubspec cannot be read'
+tree="$TEST_ROOT/unreadable"
+write_package "$tree" open_unreadable '' 'Clean text.'
+chmod 000 "$tree/packages/open_unreadable/pubspec.yaml"
+run_script "$tree" "$SCRUB" --all
+expect_status 0
+expect_line "$OUT" 'publish_scrub: PASS packages/open_unreadable'
 pass
 
 case_name='scrub: refuses when the pubspec parser is missing'
