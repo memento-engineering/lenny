@@ -8,6 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 SCRIPT="$ROOT/tool/publish_guard.sh"
 SCRUB="$ROOT/tool/publish_scrub.sh"
+PARSER="$ROOT/tool/pubspec_scalar.sh"
 FIXTURES="$ROOT/tool/test_fixtures/publish_guard"
 REPO="$FIXTURES/repo"
 PUB_DEV="$FIXTURES/pub_dev"
@@ -20,6 +21,8 @@ for script in "$SCRIPT" "$SCRUB"; do
   }
   bash -n "$script"
 done
+# Sourced, never executed, so it needs no executable bit.
+bash -n "$PARSER"
 
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/publish-guard-test.XXXXXX")"
 cleanup() {
@@ -297,11 +300,23 @@ pass
 case_name='refuses a tag when the scrub script is missing'
 mkdir -p "$TEST_ROOT/guard-alone/tool"
 cp -f "$SCRIPT" "$TEST_ROOT/guard-alone/tool/publish_guard.sh"
+cp -f "$PARSER" "$TEST_ROOT/guard-alone/tool/pubspec_scalar.sh"
 run_script "$REPO" "$TEST_ROOT/guard-alone/tool/publish_guard.sh" \
   leonard_beta-v0.3.0 packages/leonard_beta
 expect_status 1
 expect_line "$ERR" 'publish_guard: FAIL scrub:' 'is missing'
 expect_line "$OUT" 'publish_guard: ok changelog:'
+pass
+
+case_name='refuses a tag when the pubspec parser is missing'
+mkdir -p "$TEST_ROOT/guard-no-parser/tool"
+cp -f "$SCRIPT" "$TEST_ROOT/guard-no-parser/tool/publish_guard.sh"
+run_script "$REPO" "$TEST_ROOT/guard-no-parser/tool/publish_guard.sh" \
+  leonard_beta-v0.3.0 packages/leonard_beta
+expect_status 69
+expect_line "$ERR" 'publish_guard: FAIL tools:' pubspec_scalar.sh
+expect_empty "$OUT"
+expect_reads
 pass
 
 case_name='serves every pub.dev read from the fake curl'
