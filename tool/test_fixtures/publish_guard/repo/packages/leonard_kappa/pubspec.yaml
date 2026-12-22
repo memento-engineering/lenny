@@ -1,0 +1,5 @@
+name: leonard_kappa
+description: publish_guard fixture; its library names a decision record.
+version: 0.1.0
+environment:
+  sdk: ^3.11.0

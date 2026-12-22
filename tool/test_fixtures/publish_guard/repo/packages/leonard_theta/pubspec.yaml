@@ -1,0 +1,5 @@
+name: leonard_theta
+description: publish_guard fixture; its CHANGELOG names the register.
+version: 0.1.0
+environment:
+  sdk: ^3.11.0

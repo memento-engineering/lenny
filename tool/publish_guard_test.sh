@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
-# Offline test of tool/publish_guard.sh. A fake `curl`, first on PATH, serves
-# every pub.dev read from tool/test_fixtures/publish_guard/pub_dev/ and refuses
-# any other URL, so no case touches the network.
+# Offline test of tool/publish_guard.sh and the tool/publish_scrub.sh it runs.
+# A fake `curl`, first on PATH, serves every pub.dev read from
+# tool/test_fixtures/publish_guard/pub_dev/ and refuses any other URL, so no
+# case touches the network.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 SCRIPT="$ROOT/tool/publish_guard.sh"
+SCRUB="$ROOT/tool/publish_scrub.sh"
 FIXTURES="$ROOT/tool/test_fixtures/publish_guard"
 REPO="$FIXTURES/repo"
 PUB_DEV="$FIXTURES/pub_dev"
 readonly PUB_DEV_PREFIX='https://pub.dev/api/packages/'
 
-[[ -x "$SCRIPT" ]] || {
-  printf 'publish_guard_test: script is not executable: %s\n' "$SCRIPT" >&2
-  exit 1
-}
-bash -n "$SCRIPT"
+for script in "$SCRIPT" "$SCRUB"; do
+  [[ -x "$script" ]] || {
+    printf 'publish_guard_test: script is not executable: %s\n' "$script" >&2
+    exit 1
+  }
+  bash -n "$script"
+done
 
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/publish-guard-test.XXXXXX")"
 cleanup() {
@@ -56,17 +60,29 @@ status=0
 case_name=''
 case_log=''
 
-# Runs the guard from the fixture repository root with arguments "$@",
-# capturing its stdout, stderr, exit status and the pub.dev reads it made.
-run_guard() {
+# Runs script $2 from directory $1 with the further arguments, capturing its
+# stdout, stderr, exit status and the pub.dev reads it made.
+run_script() {
+  local directory="$1" script="$2"
+  shift 2
   case_index=$((case_index + 1))
   case_log="$TEST_ROOT/logs/case-$case_index.log"
   : >"$CURL_LOG"
   set +e
-  (cd "$REPO" && "$SCRIPT" "$@") >"$OUT" 2>"$ERR"
+  (cd "$directory" && "$script" "$@") >"$OUT" 2>"$ERR"
   status=$?
   set -e
   cp -f "$CURL_LOG" "$case_log"
+}
+
+# Runs the guard from the fixture repository root.
+run_guard() {
+  run_script "$REPO" "$SCRIPT" "$@"
+}
+
+# Runs the scrub from the fixture repository root.
+run_scrub() {
+  run_script "$REPO" "$SCRUB" "$@"
 }
 
 pass() {
@@ -109,6 +125,12 @@ expect_line() {
 
 expect_empty() {
   [[ ! -s "$1" ]] || fail_case "expected $(basename "$1") to be empty"
+}
+
+# Requires that no line of file $1 contains $2 as fixed text.
+expect_no_mention() {
+  ! grep -Fq -- "$2" "$1" ||
+    fail_case "expected no mention of '$2' in $(basename "$1")"
 }
 
 # Requires the case's pub.dev reads to be exactly the given URLs, in order.
@@ -180,6 +202,66 @@ case_name='refuses a malformed tag'
 run_guard leonard_alpha-1.2.0
 expect_status 64
 expect_line "$ERR" 'publish_guard: FAIL tag:'
+pass
+
+case_name='scrub: refuses a call without one argument'
+run_scrub
+expect_status 64
+run_scrub packages/leonard_beta packages/leonard_iota
+expect_status 64
+pass
+
+case_name='scrub: refuses a directory that does not exist'
+run_scrub packages/leonard_absent
+expect_status 64
+expect_line "$ERR" 'publish_scrub: FAIL usage:' packages/leonard_absent
+pass
+
+case_name='scrub: refuses when its pattern file is missing'
+mkdir -p "$TEST_ROOT/scrub-alone"
+cp -f "$SCRUB" "$TEST_ROOT/scrub-alone/publish_scrub.sh"
+run_script "$REPO" "$TEST_ROOT/scrub-alone/publish_scrub.sh" \
+  packages/leonard_beta
+expect_status 66
+expect_line "$ERR" 'publish_scrub: FAIL patterns:'
+pass
+
+# Compared byte for byte: a command substitution would drop a trailing empty
+# line, and an empty pattern matches every line.
+case_name='the pattern file holds four portable patterns'
+{
+  printf '%s\n' 'ADR-?[0-9]'
+  printf '%s\n' '(^|[^[:alnum:]_])(the[[:space:]]+register|decision(-|[[:space:]]+)register)([^[:alnum:]_]|$)'
+  printf '%s\n' '(^|[^[:alnum:]_])A[0-9]{1,2}([^[:alnum:]_]|$)'
+  printf '%s\n' '(^|[^[:alnum:]_])spike([^[:alnum:]_]|$)'
+} >"$TEST_ROOT/patterns"
+cmp -s "$TEST_ROOT/patterns" "$ROOT/tool/publish_scrub.txt" ||
+  fail_case 'tool/publish_scrub.txt does not hold exactly the four patterns'
+while IFS= read -r pattern || [[ -n "$pattern" ]]; do
+  [[ -n "$pattern" ]] || fail_case 'a pattern is empty'
+  [[ "$pattern" != *\\* ]] || fail_case "a pattern has a backslash: $pattern"
+done <"$ROOT/tool/publish_scrub.txt"
+pass
+
+case_name='scrub --all: scans every publishable package and skips publish_to none'
+run_scrub --all
+expect_status 1
+expect_line "$ERR" 'publish_scrub: FAIL packages/leonard_theta/CHANGELOG.md:3:'
+expect_line "$ERR" \
+  'publish_scrub: FAIL packages/leonard_kappa/lib/leonard_kappa.dart:1:'
+expect_line "$OUT" 'publish_scrub: PASS packages/leonard_iota'
+expect_line "$OUT" 'publish_scrub: PASS packages/leonard_lambda'
+expect_line "$OUT" 'publish_scrub: PASS grid_assets/leonard_grid_fixture'
+expect_no_mention "$OUT" leonard_mu
+expect_no_mention "$ERR" leonard_mu
+pass
+
+case_name='scrub --all: refuses a tree with no publishable package'
+mkdir -p "$TEST_ROOT/unpublishable/packages"
+cp -Rf "$REPO/packages/leonard_mu" "$TEST_ROOT/unpublishable/packages/"
+run_script "$TEST_ROOT/unpublishable" "$SCRUB" --all
+expect_status 1
+expect_line "$ERR" 'publish_scrub: FAIL --all: no publishable package'
 pass
 
 case_name='serves every pub.dev read from the fake curl'
