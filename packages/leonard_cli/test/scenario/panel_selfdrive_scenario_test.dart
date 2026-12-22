@@ -172,6 +172,57 @@ void main() {
     );
   });
 
+  test('manual smoke links the drive skill directly after the invoke block', () {
+    // Read raw: the blank lines carry the placement this test pins.
+    final String source = manualSmoke.readAsStringSync();
+    final List<RegExpMatch> starts = RegExp(
+      r'^### When a run fails$',
+      multiLine: true,
+    ).allMatches(source).toList();
+    final List<RegExpMatch> ends = RegExp(
+      r'^## Manual remainder$',
+      multiLine: true,
+    ).allMatches(source).toList();
+    expect(starts, hasLength(1), reason: 'one When a run fails heading');
+    expect(ends, hasLength(1), reason: 'one Manual remainder heading');
+    expect(
+      starts.single.start,
+      lessThan(ends.single.start),
+      reason: 'When a run fails comes before Manual remainder',
+    );
+
+    final List<String> blocks = source
+        .substring(starts.single.start, ends.single.start)
+        .trim()
+        .split(RegExp(r'\n(?:[ \t]*\n)+'));
+    final List<String> invokeBlocks = blocks
+        .where((String block) => block.contains('leonard_drive.dart invoke'))
+        .toList();
+    expect(invokeBlocks, hasLength(1), reason: 'one invoke code block');
+    final String invokeBlock = invokeBlocks.single;
+    expect(invokeBlock, contains('leonard_drive.dart observe'));
+    expect(invokeBlock, endsWith('\n```'));
+
+    const String placement =
+        'the drive-with-leonard link belongs in its own paragraph directly '
+        'after the observe and invoke code block of When a run fails';
+    final int linkIndex = blocks.indexOf(invokeBlock) + 1;
+    expect(blocks.length, greaterThan(linkIndex), reason: placement);
+    final String linkBlock = blocks[linkIndex];
+    expect(
+      linkBlock,
+      contains(
+        '](../packages/leonard_cli/lib/assets/skills/drive-with-leonard/SKILL.md)',
+      ),
+      reason: placement,
+    );
+    expect(
+      linkBlock,
+      isNot(contains('swift-infer telemetry')),
+      reason: placement,
+    );
+  });
+
   test(
     'receipt verifier redacts a token leak and treats the endpoint as configuration',
     () async {
