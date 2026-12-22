@@ -1,6 +1,6 @@
 /// [ModelProvider] decorator that counts turns and schema rejections.
 ///
-/// The number this spike exists to produce is the [SchemaRejection] RATE over
+/// The number this harness exists to produce is the [SchemaRejection] RATE over
 /// a real session. `LoopDriver` swallows the first rejection per turn (it owns
 /// the single retry), so counting has to happen at the provider boundary —
 /// not by inspecting the trajectory after the fact.
