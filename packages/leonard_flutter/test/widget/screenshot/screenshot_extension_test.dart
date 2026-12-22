@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show PipelineOwner, RenderView, ViewConfiguration;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leonard_flutter/src/screenshot_extension.dart';
 
@@ -11,36 +13,19 @@ const String _onePixelPng =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8A'
     'AQUBAScY42YAAAAASUVORK5CYII=';
 
-class _FakeInspectorScreenshot {
-  _FakeInspectorScreenshot({this.image, this.error, this.stall = false});
+class _FakeViewCapture {
+  _FakeViewCapture({this.image, this.error, this.stall = false});
 
   final ui.Image? image;
   final Object? error;
   final bool stall;
 
   int calls = 0;
-  Object? object;
-  double? width;
-  double? height;
-  double? margin;
-  double? maxPixelRatio;
-  bool? debugPaint;
+  ui.FlutterView? view;
 
-  Future<ui.Image?> call(
-    Object? object, {
-    required double width,
-    required double height,
-    double margin = 0,
-    double maxPixelRatio = 1,
-    bool debugPaint = false,
-  }) async {
+  Future<ui.Image?> call(ui.FlutterView view) async {
     calls += 1;
-    this.object = object;
-    this.width = width;
-    this.height = height;
-    this.margin = margin;
-    this.maxPixelRatio = maxPixelRatio;
-    this.debugPaint = debugPaint;
+    this.view = view;
     final Object? captureError = error;
     if (captureError != null) {
       throw captureError;
@@ -89,19 +74,34 @@ ByteData _zeroDimensionPngByteData() {
   return ByteData.sublistView(png);
 }
 
-Future<ui.Image?> _unexpectedCapture(
-  Object? object, {
-  required double width,
-  required double height,
-  double margin = 0,
-  double maxPixelRatio = 1,
-  bool debugPaint = false,
-}) {
-  throw StateError('Inspector capture should not have been called');
+Future<ByteData> _decodeRgba(String pngBase64) async {
+  final ui.Codec codec = await ui.instantiateImageCodec(
+    base64Decode(pngBase64),
+  );
+  final ui.FrameInfo frame = await codec.getNextFrame();
+  try {
+    return (await frame.image.toByteData())!;
+  } finally {
+    frame.image.dispose();
+    codec.dispose();
+  }
+}
+
+/// The ARGB colour of the physical pixel at ([x], [y]) in [rgba].
+int _pixel(ByteData rgba, int width, double x, double y) {
+  final int offset = (y.toInt() * width + x.toInt()) * 4;
+  return rgba.getUint8(offset + 3) << 24 |
+      rgba.getUint8(offset) << 16 |
+      rgba.getUint8(offset + 1) << 8 |
+      rgba.getUint8(offset + 2);
+}
+
+Future<ui.Image?> _unexpectedCapture(ui.FlutterView view) {
+  throw StateError('View capture should not have been called');
 }
 
 void main() {
-  testWidgets('captureScreenshot uses WidgetInspectorService in process', (
+  testWidgets('captureScreenshot renders the view in process', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -123,53 +123,43 @@ void main() {
     expect(result.heightPx, greaterThan(0));
   });
 
-  testWidgets(
-    'captureScreenshotFromInspector preserves pixels and view metadata',
-    (WidgetTester tester) async {
-      final ui.Image image = await _createOnePixelImage();
-      final _FakeInspectorScreenshot inspector = _FakeInspectorScreenshot(
-        image: image,
-      );
-      final Object rootElement = Object();
-      ui.Image? imagePassedToEncoder;
+  testWidgets('captureViewScreenshot preserves pixels and view metadata', (
+    WidgetTester tester,
+  ) async {
+    final ui.Image image = await _createOnePixelImage();
+    final _FakeViewCapture capture = _FakeViewCapture(image: image);
+    ui.Image? imagePassedToEncoder;
 
-      final ScreenshotResult result = await captureScreenshotFromInspector(
-        views: <ui.FlutterView>[tester.view],
-        rootElement: rootElement,
-        capture: inspector.call,
-        encodePng: (ui.Image candidate) async {
-          imagePassedToEncoder = candidate;
-          return _paddedPngByteData();
-        },
-      );
+    final ScreenshotResult result = await captureViewScreenshot(
+      views: <ui.FlutterView>[tester.view],
+      capture: capture.call,
+      encodePng: (ui.Image candidate) async {
+        imagePassedToEncoder = candidate;
+        return _paddedPngByteData();
+      },
+    );
 
-      expect(inspector.calls, 1);
-      expect(inspector.object, same(rootElement));
-      expect(inspector.width, tester.view.physicalSize.width);
-      expect(inspector.height, tester.view.physicalSize.height);
-      expect(inspector.margin, 0);
-      expect(inspector.maxPixelRatio, tester.view.devicePixelRatio);
-      expect(inspector.debugPaint, isFalse);
-      expect(imagePassedToEncoder, same(image));
-      expect(base64Decode(result.pngBase64).sublist(0, 8), const <int>[
-        0x89,
-        0x50,
-        0x4e,
-        0x47,
-        0x0d,
-        0x0a,
-        0x1a,
-        0x0a,
-      ]);
-      expect(result.pngBase64, _onePixelPng);
-      expect(result.widthPx, 1);
-      expect(result.heightPx, 1);
-      expect(result.devicePixelRatio, tester.view.devicePixelRatio);
-      expect(image.debugDisposed, isTrue);
-    },
-  );
+    expect(capture.calls, 1);
+    expect(capture.view, same(tester.view));
+    expect(imagePassedToEncoder, same(image));
+    expect(base64Decode(result.pngBase64).sublist(0, 8), const <int>[
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+    ]);
+    expect(result.pngBase64, _onePixelPng);
+    expect(result.widthPx, 1);
+    expect(result.heightPx, 1);
+    expect(result.devicePixelRatio, tester.view.devicePixelRatio);
+    expect(image.debugDisposed, isTrue);
+  });
 
-  testWidgets('captureScreenshotFromInspector reports distinct failure codes', (
+  testWidgets('captureViewScreenshot reports distinct failure codes', (
     WidgetTester tester,
   ) async {
     final List<
@@ -193,51 +183,49 @@ void main() {
             label: 'no view',
             reason: 'no_render_view',
             maximumElapsed: null,
-            run: () => captureScreenshotFromInspector(
+            run: () => captureViewScreenshot(
               views: const <ui.FlutterView>[],
-              rootElement: Object(),
               capture: _unexpectedCapture,
             ),
           ),
           (
-            label: 'no root widget',
-            reason: 'no_root_widget',
+            label: 'no render view for the view',
+            reason: 'no_render_view',
             maximumElapsed: null,
-            run: () => captureScreenshotFromInspector(
+            run: () => captureViewScreenshot(
               views: <ui.FlutterView>[tester.view],
-              rootElement: null,
-              capture: _unexpectedCapture,
+              capture: (ui.FlutterView view) => captureRenderViewLayer(
+                view,
+                renderViews: const <RenderView>[],
+              ),
             ),
           ),
           (
-            label: 'no inspector image',
+            label: 'nothing composited',
             reason: 'no_layer',
             maximumElapsed: null,
-            run: () => captureScreenshotFromInspector(
+            run: () => captureViewScreenshot(
               views: <ui.FlutterView>[tester.view],
-              rootElement: Object(),
-              capture: _FakeInspectorScreenshot().call,
+              capture: _FakeViewCapture().call,
             ),
           ),
           (
             label: 'capture timeout',
             reason: 'capture_timeout',
             maximumElapsed: const Duration(seconds: 1),
-            run: () => captureScreenshotFromInspector(
+            run: () => captureViewScreenshot(
               views: <ui.FlutterView>[tester.view],
-              rootElement: Object(),
-              capture: _FakeInspectorScreenshot(stall: true).call,
+              capture: _FakeViewCapture(stall: true).call,
               timeout: const Duration(milliseconds: 25),
             ),
           ),
           (
-            label: 'inspector exception',
+            label: 'capture exception',
             reason: 'capture_failed',
             maximumElapsed: null,
-            run: () => captureScreenshotFromInspector(
+            run: () => captureViewScreenshot(
               views: <ui.FlutterView>[tester.view],
-              rootElement: Object(),
-              capture: _FakeInspectorScreenshot(
+              capture: _FakeViewCapture(
                 error: StateError('capture failed'),
               ).call,
             ),
@@ -248,10 +236,9 @@ void main() {
             maximumElapsed: null,
             run: () async {
               final ui.Image image = await _createOnePixelImage();
-              return captureScreenshotFromInspector(
+              return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
-                rootElement: Object(),
-                capture: _FakeInspectorScreenshot(image: image).call,
+                capture: _FakeViewCapture(image: image).call,
                 encodePng: (ui.Image image) async => null,
               );
             },
@@ -262,10 +249,9 @@ void main() {
             maximumElapsed: null,
             run: () async {
               final ui.Image image = await _createOnePixelImage();
-              return captureScreenshotFromInspector(
+              return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
-                rootElement: Object(),
-                capture: _FakeInspectorScreenshot(image: image).call,
+                capture: _FakeViewCapture(image: image).call,
                 encodePng: (ui.Image image) async {
                   throw StateError('encode failed');
                 },
@@ -278,10 +264,9 @@ void main() {
             maximumElapsed: null,
             run: () async {
               final ui.Image image = await _createOnePixelImage();
-              return captureScreenshotFromInspector(
+              return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
-                rootElement: Object(),
-                capture: _FakeInspectorScreenshot(image: image).call,
+                capture: _FakeViewCapture(image: image).call,
                 encodePng: (ui.Image image) async => ByteData.sublistView(
                   Uint8List.fromList(const <int>[1, 2, 3]),
                 ),
@@ -294,10 +279,9 @@ void main() {
             maximumElapsed: null,
             run: () async {
               final ui.Image image = await _createOnePixelImage();
-              return captureScreenshotFromInspector(
+              return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
-                rootElement: Object(),
-                capture: _FakeInspectorScreenshot(image: image).call,
+                capture: _FakeViewCapture(image: image).call,
                 encodePng: (ui.Image image) async =>
                     _zeroDimensionPngByteData(),
               );
@@ -329,12 +313,102 @@ void main() {
 
     expect(observedReasons, <String>{
       'no_render_view',
-      'no_root_widget',
       'no_layer',
       'capture_timeout',
       'capture_failed',
       'encode_failed',
     });
+  });
+
+  testWidgets(
+    'captureScreenshot captures a page stack built with a route already '
+    'covered (regression: the inspector capture failed with "RenderBox was '
+    'not laid out")',
+    (WidgetTester tester) async {
+      // Both pages are present from the first frame, so the Overlay never
+      // lays out the covered one: its render boxes are attached but sizeless.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Navigator(
+            pages: const <Page<void>>[
+              MaterialPage<void>(
+                key: ValueKey<String>('covered'),
+                child: ColoredBox(color: Color(0xFF00FF00)),
+              ),
+              MaterialPage<void>(
+                key: ValueKey<String>('top'),
+                child: ColoredBox(
+                  color: Color(0xFF0000FF),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.5,
+                      heightFactor: 0.5,
+                      child: ColoredBox(color: Color(0xFFFF0000)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            onDidRemovePage: (Page<Object?> _) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final ScreenshotResult? result = await tester.runAsync(captureScreenshot);
+      final ByteData? rgba = await tester.runAsync(
+        () => _decodeRgba(result!.pngBase64),
+      );
+
+      final double ratio = tester.view.devicePixelRatio;
+      final ui.Size physical = tester.view.physicalSize;
+      expect(result!.widthPx, physical.width);
+      expect(result.heightPx, physical.height);
+      // Logical (200, 150) lies in the red top-left quadrant of the 800x600
+      // view and (600, 450) in the blue rest, each scaled once by the ratio.
+      expect(
+        _pixel(rgba!, result.widthPx, 200 * ratio, 150 * ratio),
+        0xFFFF0000,
+      );
+      expect(
+        _pixel(rgba, result.widthPx, 600 * ratio, 450 * ratio),
+        0xFF0000FF,
+      );
+    },
+  );
+
+  testWidgets('captureRenderViewLayer has no image before the first frame', (
+    WidgetTester tester,
+  ) async {
+    // Detached: the render view has no root layer yet.
+    final RenderView detached = RenderView(view: tester.view);
+    // Prepared: the root layer exists, but nothing is laid out or painted.
+    final PipelineOwner owner = PipelineOwner();
+    final RenderView prepared = RenderView(
+      view: tester.view,
+      configuration: ViewConfiguration.fromView(tester.view),
+    )..attach(owner);
+    prepared.prepareInitialFrame();
+    addTearDown(() {
+      prepared.detach();
+      owner.dispose();
+    });
+
+    expect(
+      await captureRenderViewLayer(
+        tester.view,
+        renderViews: <RenderView>[detached],
+      ),
+      isNull,
+    );
+    expect(
+      await captureRenderViewLayer(
+        tester.view,
+        renderViews: <RenderView>[prepared],
+      ),
+      isNull,
+    );
   });
 
   test('ScreenshotUnavailable carries reason', () {

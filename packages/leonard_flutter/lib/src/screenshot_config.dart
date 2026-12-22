@@ -7,7 +7,7 @@ class ScreenshotConfig {
   /// Default OFF for text-only models (PRD §11.1).
   static const bool defaultEnabledForTextModel = false;
 
-  /// Total budget for in-process inspector capture and PNG encoding.
+  /// Total budget for in-process capture and PNG encoding.
   static const Duration inspectorCaptureTimeout = Duration(seconds: 3);
 
   const ScreenshotConfig._();

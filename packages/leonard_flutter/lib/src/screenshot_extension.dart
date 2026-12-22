@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show FlutterView, PlatformDispatcher;
 
-import 'package:flutter/widgets.dart'
-    show WidgetInspectorService, WidgetsBinding;
+import 'package:flutter/rendering.dart'
+    show ContainerLayer, OffsetLayer, RenderView, RendererBinding;
 
 import 'screenshot_config.dart';
 
@@ -55,39 +55,64 @@ class ScreenshotUnavailable implements Exception {
 /// Captures one screenshot for Leonard's service-extension response.
 typedef ScreenshotCapture = Future<ScreenshotResult> Function();
 
-/// Captures an inspector image for [object] within the requested pixel bounds.
-typedef InspectorScreenshotCapture =
-    Future<ui.Image?> Function(
-      Object? object, {
-      required double width,
-      required double height,
-      double margin,
-      double maxPixelRatio,
-      bool debugPaint,
-    });
+/// Renders one image of [view], or `null` when it has nothing composited.
+typedef ViewImageCapture = Future<ui.Image?> Function(FlutterView view);
 
-/// Encodes an inspector [ui.Image] as PNG bytes.
+/// Encodes a captured [ui.Image] as PNG bytes.
 typedef ScreenshotPngEncoder = Future<ByteData?> Function(ui.Image image);
 
-/// Captures the first Flutter view through the stock inspector implementation.
+/// Captures the first Flutter view from the layers of its last frame.
 Future<ScreenshotResult> captureScreenshot() {
-  return captureScreenshotFromInspector(
+  return captureViewScreenshot(
     views: PlatformDispatcher.instance.views,
-    rootElement: WidgetsBinding.instance.rootElement,
-    // This deliberately reuses the stock inspector's screenshot implementation.
-    // ignore: invalid_use_of_protected_member
-    capture: WidgetInspectorService.instance.screenshot,
+    capture: captureRenderViewLayer,
     encodePng: _encodePng,
   );
 }
 
-/// Captures the first of [views] from [rootElement] using [capture].
+/// Renders the layers [view]'s [RenderView] composited in its last frame, one
+/// image pixel per physical pixel, or `null` before its first frame.
 ///
-/// Inspector image creation and [encodePng] share the single [timeout] budget.
-Future<ScreenshotResult> captureScreenshotFromInspector({
+/// [renderViews] defaults to the binding's. The widget inspector's screenshot
+/// is not used: it sizes the capture from the bounds of every render object
+/// under the root, including routes an `Overlay` keeps offstage without laying
+/// them out, and reading their size fails a debug assertion. The composited
+/// layer tree holds only what was painted.
+Future<ui.Image?> captureRenderViewLayer(
+  FlutterView view, {
+  Iterable<RenderView>? renderViews,
+}) async {
+  RenderView? renderView;
+  for (final RenderView candidate
+      in renderViews ?? RendererBinding.instance.renderViews) {
+    if (candidate.flutterView.viewId == view.viewId) {
+      renderView = candidate;
+      break;
+    }
+  }
+  if (renderView == null) {
+    throw const ScreenshotUnavailable('no_render_view');
+  }
+  // Outside debug builds the root layer is reachable only through this
+  // protected getter; the inspector reads the same layer as `debugLayer`.
+  // ignore: invalid_use_of_protected_member
+  final ContainerLayer? layer = renderView.layer;
+  if (layer is! OffsetLayer || renderView.size.isEmpty) {
+    return null;
+  }
+  // The root layer already scales logical pixels by the device pixel ratio,
+  // so it renders its physical bounds one to one.
+  final ui.Size physical =
+      renderView.size * renderView.configuration.devicePixelRatio;
+  return layer.toImage(ui.Offset.zero & physical);
+}
+
+/// Captures the first of [views] using [capture].
+///
+/// Image creation and [encodePng] share the single [timeout] budget.
+Future<ScreenshotResult> captureViewScreenshot({
   required Iterable<FlutterView> views,
-  required Object? rootElement,
-  required InspectorScreenshotCapture capture,
+  required ViewImageCapture capture,
   ScreenshotPngEncoder encodePng = _encodePng,
   Duration timeout = ScreenshotConfig.inspectorCaptureTimeout,
 }) async {
@@ -95,13 +120,9 @@ Future<ScreenshotResult> captureScreenshotFromInspector({
   if (!iterator.moveNext()) {
     throw const ScreenshotUnavailable('no_render_view');
   }
-  if (rootElement == null) {
-    throw const ScreenshotUnavailable('no_root_widget');
-  }
 
-  return await _captureScreenshotFromInspector(
+  return await _captureViewScreenshot(
     view: iterator.current,
-    rootElement: rootElement,
     capture: capture,
     encodePng: encodePng,
   ).timeout(
@@ -110,22 +131,14 @@ Future<ScreenshotResult> captureScreenshotFromInspector({
   );
 }
 
-Future<ScreenshotResult> _captureScreenshotFromInspector({
+Future<ScreenshotResult> _captureViewScreenshot({
   required FlutterView view,
-  required Object rootElement,
-  required InspectorScreenshotCapture capture,
+  required ViewImageCapture capture,
   required ScreenshotPngEncoder encodePng,
 }) async {
   ui.Image? image;
   try {
-    image = await capture(
-      rootElement,
-      width: view.physicalSize.width,
-      height: view.physicalSize.height,
-      margin: 0,
-      maxPixelRatio: view.devicePixelRatio,
-      debugPaint: false,
-    );
+    image = await capture(view);
   } on ScreenshotUnavailable {
     rethrow;
   } on Object {

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.5-dev.3
+
+- Fix: `ext.leonard.core.screenshot` no longer fails with `capture_failed`
+  on a page stack that holds a covered route which was never laid out. The
+  capture went through the widget inspector's screenshot, which sizes the
+  image from the bounds of every render object under the root, including the
+  routes an `Overlay` keeps offstage without laying them out; reading their
+  size tripped the `'hasSize'` assertion in debug builds, so a page stack
+  built with a route already covered (a sign-in screen under a barrier, for
+  one) could never be captured. The screenshot now renders the root layer of
+  the view's `RenderView`, the layers its last frame composited, one image
+  pixel per physical pixel. The wire shape is unchanged; `no_root_widget` is
+  no longer reported, since a view without a widget tree has no render view
+  and reports `no_render_view`.
+
 ## 0.4.5-dev.2
 
 - Fix: the framework-busy signal no longer stays busy forever (lenny-r1k2x).
