@@ -175,6 +175,9 @@ void main() {
   test('manual smoke links the drive skill directly after the invoke block', () {
     // Read raw: the blank lines carry the placement this test pins.
     final String source = manualSmoke.readAsStringSync();
+    // Match whole heading lines: prose that mentions the words does not count.
+    // The sibling manual smoke tests split on the '## Manual remainder' text
+    // instead; the difference is deliberate.
     final List<RegExpMatch> starts = RegExp(
       r'^### When a run fails$',
       multiLine: true,
