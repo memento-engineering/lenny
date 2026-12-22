@@ -80,10 +80,10 @@ cat >"$output" <<'JSONL'
 {"type":"turn","index":2,"observation":{"core":{"nodes":[]}},"proposed_action":{"tool":"core.enter_text","args":{"text":"${PANEL_SELFDRIVE_MODEL_ID}"}}}
 JSONL
 cat >>"$output" <<JSONL
-{"type":"turn","index":3,"observation":{"core":{"nodes":[{"label":"OK (2 models)"},{"label":"Stop"},{"identifier":"prompt.resolvedModel","label":"Resolved model","value":"$model_value"}]}},"proposed_action":{"tool":"core.tap","args":{}}}
+{"type":"turn","index":3,"observation":{"core":{"nodes":[{"label":"OK (2 models)"},{"label":"Session 0 · idle"},{"label":"Stop"},{"identifier":"prompt.resolvedModel","label":"Resolved model","value":"$model_value"}]}},"proposed_action":{"tool":"core.tap","args":{}}}
 JSONL
 cat >>"$output" <<'JSONL'
-{"type":"turn","index":4,"observation":{"core":{"nodes":[{"label":"#0 core.done()"},{"label":"Proposed action"},{"value":"core.done()"}]}},"proposed_action":{"tool":"core.tap","args":{}}}
+{"type":"turn","index":4,"observation":{"core":{"nodes":[{"label":"Session 1 · done"},{"label":"#0 core.done()"},{"label":"Proposed action"},{"value":"core.done()"}]}},"proposed_action":{"tool":"core.tap","args":{}}}
 {"type":"turn","index":5,"observation":{"core":{"nodes":[{"label":"Start","actions":["tap"],"state":[]}]}},"proposed_action":{"tool":"core.done","args":{"reason":"panel smoke passed: inner turn 0 tool core.done"}}}
 JSONL
 if [[ "${FAKE_DRIVER_LEAK:-0}" == 1 ]]; then
@@ -102,6 +102,7 @@ command_name="${1:-}"
 shift || true
 case "$command_name" in
   update)
+    printf '%s\n' "${1:-}" >"$FAKE_STATE_DIR/bd_update_id"
     note=''
     while (( $# > 0 )); do
       case "$1" in
@@ -117,6 +118,15 @@ case "$command_name" in
     fi
     ;;
   show)
+    for argument in "$@"; do
+      [[ "$argument" == --json ]] || continue
+      if [[ "${FAKE_BD_STATUS:-open}" == unknown-id ]]; then
+        printf '%s\n' '{"error":"no issues found matching the provided IDs"}'
+        exit 1
+      fi
+      printf '[{"id":"%s","status":"%s"}]\n' "$1" "${FAKE_BD_STATUS:-open}"
+      exit 0
+    done
     if [[ -f "$FAKE_STATE_DIR/bd_notes" ]]; then
       cat "$FAKE_STATE_DIR/bd_notes"
     fi
@@ -129,6 +139,7 @@ esac
 FAKE_BD
 
 chmod +x "$FAKE_HARNESS" "$FAKE_DRIVER" "$FAKE_BD"
+export PANEL_SELFDRIVE_BEAD_ID='lenny-receipt'
 
 run_dir_from_stderr() {
   sed -n 's/^PANEL_SELFDRIVE_RUN_DIR=//p' "$1" | tail -n 1
@@ -156,6 +167,8 @@ grep -Fx -- '--action-env' "$HAPPY_STATE/driver_args" >/dev/null
 grep -Fx -- '--probe-artifact' "$HAPPY_STATE/driver_args" >/dev/null
 grep -Fx '131072' "$HAPPY_STATE/core_budget_bytes" >/dev/null
 [[ ! -e "$HAPPY_STATE/probe_args" ]]
+[[ -f "$HAPPY_STATE/harness_started" ]]
+[[ "$(cat "$HAPPY_STATE/bd_update_id")" == 'lenny-receipt' ]]
 [[ -f "$HAPPY_STATE/driver_started" ]]
 [[ -f "$HAPPY_RUN_DIR/bead.note" ]]
 [[ -f "$HAPPY_RUN_DIR/bead.readback" ]]
@@ -218,6 +231,60 @@ run_missing_case() {
 
 run_missing_case SWIFT_INFER_ENDPOINT
 run_missing_case SWIFT_INFER_AGENT_TOKEN
+
+IN_PROGRESS_STATE="$TEST_ROOT/in-progress-state"
+mkdir -p "$IN_PROGRESS_STATE"
+env -u PANEL_SELFDRIVE_MODEL_ID \
+SWIFT_INFER_MODEL='qwen3.8-27b-8bit' \
+SWIFT_INFER_ENDPOINT='https://swift.example' \
+SWIFT_INFER_AGENT_TOKEN='fixture-secret-never-written' \
+FAKE_BD_STATUS=in_progress \
+FAKE_STATE_DIR="$IN_PROGRESS_STATE" \
+PANEL_SELFDRIVE_HARNESS="$FAKE_HARNESS" \
+PANEL_SELFDRIVE_DRIVER_BIN="$FAKE_DRIVER" \
+PANEL_SELFDRIVE_BD_BIN="$FAKE_BD" \
+PANEL_SELFDRIVE_OUTPUT_ROOT="$IN_PROGRESS_STATE/output" \
+  "$SCRIPT" macos >"$IN_PROGRESS_STATE/stdout" 2>"$IN_PROGRESS_STATE/stderr"
+[[ -f "$IN_PROGRESS_STATE/harness_started" ]]
+[[ "$(cat "$IN_PROGRESS_STATE/bd_update_id")" == 'lenny-receipt' ]]
+
+# run_refused_bead_case <case> <expected exit> <expected stderr> <env args...>
+run_refused_bead_case() {
+  local case_dir="$TEST_ROOT/refused-bead-$1"
+  local expected_status="$2"
+  local expected_message="$3"
+  local status
+  shift 3
+  mkdir -p "$case_dir"
+  set +e
+  env -u PANEL_SELFDRIVE_MODEL_ID "$@" \
+    SWIFT_INFER_MODEL='qwen3.8-27b-8bit' \
+    SWIFT_INFER_ENDPOINT='https://swift.example' \
+    SWIFT_INFER_AGENT_TOKEN='fixture-token' \
+    FAKE_STATE_DIR="$case_dir" \
+    PANEL_SELFDRIVE_HARNESS="$FAKE_HARNESS" \
+    PANEL_SELFDRIVE_DRIVER_BIN="$FAKE_DRIVER" \
+    PANEL_SELFDRIVE_BD_BIN="$FAKE_BD" \
+    PANEL_SELFDRIVE_OUTPUT_ROOT="$case_dir/output" \
+    "$SCRIPT" macos >"$case_dir/stdout" 2>"$case_dir/stderr"
+  status=$?
+  set -e
+  [[ "$status" == "$expected_status" ]]
+  grep -F "$expected_message" "$case_dir/stderr" >/dev/null
+  [[ ! -e "$case_dir/harness_started" ]]
+  [[ ! -e "$case_dir/bd_update_id" ]]
+  [[ ! -e "$case_dir/bd_notes" ]]
+  [[ ! -e "$case_dir/output" ]]
+}
+
+run_refused_bead_case unset 64 'PANEL_SELFDRIVE_BEAD_ID' \
+  -u PANEL_SELFDRIVE_BEAD_ID
+run_refused_bead_case closed 1 'bead lenny-receipt is closed' \
+  FAKE_BD_STATUS=closed
+run_refused_bead_case blocked 1 'bead lenny-receipt is blocked' \
+  FAKE_BD_STATUS=blocked
+run_refused_bead_case unknown-id 1 'no status for bead lenny-receipt' \
+  FAKE_BD_STATUS=unknown-id
 
 DRIVER_FAILURE_STATE="$TEST_ROOT/driver-failure-state"
 mkdir -p "$DRIVER_FAILURE_STATE"
