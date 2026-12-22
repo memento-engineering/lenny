@@ -17,7 +17,7 @@ DEVICE="${1:-macos}"
 STARTUP_TIMEOUT_SECONDS="${PANEL_SELFDRIVE_STARTUP_TIMEOUT_SECONDS:-300}"
 CORE_BUDGET_BYTES="${PANEL_SELFDRIVE_CORE_BUDGET_BYTES:-131072}"
 BD_BIN="${PANEL_SELFDRIVE_BD_BIN:-bd}"
-BEAD_ID="${PANEL_SELFDRIVE_BEAD_ID:-lenny-f7nx.6}"
+BEAD_ID="${PANEL_SELFDRIVE_BEAD_ID:-}"
 ROUND_MARKER='PANEL_SELFDRIVE_ROUND=10'
 RUN_HEAD="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || printf 'unknown')"
 RUN_HEAD_COMMITTED_AT="$(git -C "$ROOT" show -s --format=%cI HEAD 2>/dev/null ||
@@ -60,11 +60,39 @@ export SWIFT_INFER_MODEL="$PANEL_SELFDRIVE_MODEL_ID"
   printf '%s\n' 'run_panel_selfdrive_scenario: core budget must be positive' >&2
   exit 64
 }
+[[ -n "$BEAD_ID" ]] || {
+  printf '%s\n' 'run_panel_selfdrive_scenario: set PANEL_SELFDRIVE_BEAD_ID to an open or in-progress bead; the receipt is appended to it and there is no default' >&2
+  exit 64
+}
 command -v "$BD_BIN" >/dev/null 2>&1 || {
   printf 'run_panel_selfdrive_scenario: bd executable not found: %s\n' \
     "$BD_BIN" >&2
   exit 1
 }
+command -v jq >/dev/null 2>&1 || {
+  printf '%s\n' 'run_panel_selfdrive_scenario: jq executable not found' >&2
+  exit 1
+}
+# The receipt bead is checked before the run directory exists or the harness
+# starts, and the check only reads. bd's own stderr stays visible: it says why
+# a lookup failed.
+bead_json="$("$BD_BIN" show "$BEAD_ID" --json)" || bead_json=''
+BEAD_STATUS="$(printf '%s' "$bead_json" |
+  jq -r 'if type == "array" then (.[0].status // empty) else empty end' \
+    2>/dev/null)" || BEAD_STATUS=''
+case "$BEAD_STATUS" in
+  open | in_progress) ;;
+  '')
+    printf 'run_panel_selfdrive_scenario: bd reports no status for bead %s\n' \
+      "$BEAD_ID" >&2
+    exit 1
+    ;;
+  *)
+    printf 'run_panel_selfdrive_scenario: bead %s is %s; PANEL_SELFDRIVE_BEAD_ID must name an open or in-progress bead\n' \
+      "$BEAD_ID" "$BEAD_STATUS" >&2
+    exit 1
+    ;;
+esac
 [[ -x "$HARNESS" ]] || {
   printf 'run_panel_selfdrive_scenario: harness is not executable: %s\n' "$HARNESS" >&2
   exit 1
