@@ -64,6 +64,10 @@ dart run packages/leonard_cli/bin/leonard_drive.dart observe --vm-uri "$PANEL_DW
 dart run packages/leonard_cli/bin/leonard_drive.dart invoke --vm-uri "$PANEL_DWDS_URI" --tool core.tap --args '{"node_id":5}'
 ```
 
+[`packages/leonard_cli/lib/assets/skills/drive-with-leonard/SKILL.md`](../packages/leonard_cli/lib/assets/skills/drive-with-leonard/SKILL.md)
+documents this turn-by-turn observe and invoke loop and the core tool
+arguments.
+
 Then read the swift-infer telemetry for the errors the panel redacts:
 `GET /v1/telemetry` on the swift-infer host, which needs an admin-scope token
 and not the runtime token above.
