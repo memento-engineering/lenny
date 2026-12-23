@@ -12,6 +12,7 @@ import 'package:leonard_devtools/src/diagnostics/diagnostics_snapshot.dart';
 import 'package:leonard_devtools/src/leonard_shell.dart';
 import 'package:leonard_devtools/src/manifest_probe.dart';
 import 'package:leonard_devtools/src/panels/timeline_panel_mount.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_foundation/genesis_foundation.dart';

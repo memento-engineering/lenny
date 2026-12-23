@@ -11,6 +11,7 @@
 /// the real ordering logic against Fakes.
 library;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'dtd_acp_model_provider.dart' show DtdAcpPanelClient;

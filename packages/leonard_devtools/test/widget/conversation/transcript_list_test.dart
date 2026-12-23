@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:leonard_devtools/src/conversation/conversation_view_model.dart';
 import 'package:leonard_devtools/src/conversation/transcript_list.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

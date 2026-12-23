@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:leonard_devtools/src/timeline/timeline_panel.dart';
 import 'package:leonard_devtools/src/timeline/timeline_source.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -25,6 +25,7 @@ import 'package:leonard_devtools/src/leonard_shell.dart';
 import 'package:leonard_devtools/src/panels/model_catalog.dart';
 import 'package:leonard_devtools/src/panels/provider_config.dart';
 import 'package:leonard_devtools/src/panels/provider_config_store.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_foundation/genesis_foundation.dart';

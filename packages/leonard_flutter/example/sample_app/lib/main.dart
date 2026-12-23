@@ -2,6 +2,7 @@ import 'package:leonard_dio/leonard_dio.dart';
 import 'package:leonard_flutter/leonard_flutter.dart';
 import 'package:leonard_riverpod/leonard_riverpod.dart';
 import 'package:leonard_router/leonard_router.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
