@@ -14,7 +14,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - lenny-moves-its-sdk-pin-to-flutter-3-50-3
   bead: "lenny-outde"
   legacy-id: null
 ---
