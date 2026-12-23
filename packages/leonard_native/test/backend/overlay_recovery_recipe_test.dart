@@ -123,11 +123,10 @@ void main() {
           'caller reads "no dismissible platform overlay is present" (recovery '
           'looks broken) instead of the obstruction that actually blocked them.',
     );
-    expect(
-      backend.trace,
-      <String>['enterText:E', 'press:dismiss_overlay'],
-      reason: 'a failed dismissal must not go on to re-resolve or retry',
-    );
+    expect(backend.trace, <String>[
+      'enterText:E',
+      'press:dismiss_overlay',
+    ], reason: 'a failed dismissal must not go on to re-resolve or retry');
   });
 
   test('a vanished element is reported with a branchable code', () async {

@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 
 import 'package:leonard_agent/leonard_agent.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'thinking_panel_controller.dart';

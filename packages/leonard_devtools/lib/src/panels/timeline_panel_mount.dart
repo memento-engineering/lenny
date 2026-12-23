@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:leonard_agent/leonard_agent.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../timeline/timeline_panel.dart';

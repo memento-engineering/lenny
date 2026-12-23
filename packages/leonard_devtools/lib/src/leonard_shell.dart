@@ -1,4 +1,5 @@
 import 'package:leonard_agent/leonard_agent.dart' show TrajectoryRecord;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'conversation/context_meter.dart';

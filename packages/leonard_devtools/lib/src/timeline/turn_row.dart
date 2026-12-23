@@ -1,4 +1,5 @@
 import 'package:leonard_agent/leonard_agent.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Three-line summary row for a [TurnRecord].

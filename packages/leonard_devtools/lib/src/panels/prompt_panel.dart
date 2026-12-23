@@ -1,4 +1,5 @@
 import 'package:leonard_agent/leonard_agent.dart' show ExtensionManifestEntry;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'model_catalog.dart';

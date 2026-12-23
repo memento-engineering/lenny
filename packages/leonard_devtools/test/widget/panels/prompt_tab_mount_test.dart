@@ -21,6 +21,7 @@ import 'package:leonard_devtools/src/panels/prompt_panel_controller.dart';
 import 'package:leonard_devtools/src/panels/prompt_tab_mount.dart';
 import 'package:leonard_devtools/src/panels/provider_config.dart';
 import 'package:leonard_devtools/src/panels/provider_config_store.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:leonard_devtools/src/timeline/turn_detail_view.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

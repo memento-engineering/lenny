@@ -26,21 +26,18 @@ void main() {
     final Completer<void> shutdownSeen = Completer<void>();
     final List<String> out = <String>[];
 
-    final Process up = await Process.start(
-      Platform.resolvedExecutable,
-      <String>[
-        'run',
-        driveBin,
-        'up',
-        '--runner',
-        'dart',
-        '-t',
-        fixture,
-        '--pid-file',
-        pidFile,
-      ],
-      workingDirectory: packageRoot,
-    );
+    final Process up =
+        await Process.start(Platform.resolvedExecutable, <String>[
+          'run',
+          driveBin,
+          'up',
+          '--runner',
+          'dart',
+          '-t',
+          fixture,
+          '--pid-file',
+          pidFile,
+        ], workingDirectory: packageRoot);
     up.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((
       String line,
     ) {

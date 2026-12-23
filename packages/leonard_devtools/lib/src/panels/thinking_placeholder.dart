@@ -1,4 +1,5 @@
 import 'package:leonard_agent/leonard_agent.dart' show LeonardSession;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../panel_host.dart';

@@ -193,12 +193,10 @@ void main() {
       'falls back to the value, prefers the label, collapses whitespace',
       () {
         String line(Map<String, dynamic> node) => digestTurns(<TurnRecord>[
-          _turn(
-            0,
-            'core.enter_text',
-            <String, dynamic>{'node_id': 5, 'text': 'x'},
-            observation: _observed(<int, Map<String, dynamic>>{5: node}),
-          ),
+          _turn(0, 'core.enter_text', <String, dynamic>{
+            'node_id': 5,
+            'text': 'x',
+          }, observation: _observed(<int, Map<String, dynamic>>{5: node})),
         ]).single;
 
         expect(

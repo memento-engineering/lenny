@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.3'
           channel: 'stable'
       - run: ./tool/build_devtools_extension.sh
       - run: ./tool/check_devtools_bundle.sh

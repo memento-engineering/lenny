@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Decodes base64 strings to bytes. Indirected so widget tests can

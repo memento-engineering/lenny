@@ -1,6 +1,7 @@
 import 'package:leonard_devtools/src/conversation/conversation_entry_view.dart';
 import 'package:leonard_devtools/src/conversation/conversation_state.dart';
 import 'package:leonard_devtools/src/thinking/append_only_text_controller.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

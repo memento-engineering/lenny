@@ -1,5 +1,6 @@
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:leonard_devtools/src/thinking/thinking_panel.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

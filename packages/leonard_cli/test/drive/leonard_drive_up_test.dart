@@ -79,39 +79,55 @@ void main() {
     });
   }, timeout: const Timeout(Duration(seconds: 90)));
 
-  group(
-    'leonard_drive up native dual-path validation',
-    () {
-      // An on-disk app + native host so the "exists on disk" checks are isolated
-      // from the activation/partial checks under test. The native host resolves
-      // to the real workspace file; the .app is a stand-in directory.
-      final String realHost = p.join(
-        packageRoot,
-        '..',
-        'leonard_native',
-        'bin',
-        'leonard_native_host.dart',
-      );
+  group('leonard_drive up native dual-path validation', () {
+    // An on-disk app + native host so the "exists on disk" checks are isolated
+    // from the activation/partial checks under test. The native host resolves
+    // to the real workspace file; the .app is a stand-in directory.
+    final String realHost = p.join(
+      packageRoot,
+      '..',
+      'leonard_native',
+      'bin',
+      'leonard_native_host.dart',
+    );
 
-      test('native flags + --runner dart is a hard error (exit 64)', () async {
-        final ProcessResult r = await run(<String>[
-          'up',
-          '--runner',
-          'dart',
-          '-t',
-          'bin/host.dart',
-          '--udid',
-          'SIM-UDID',
-          '--app-id',
-          'com.example.app',
-          '--native-host',
-          realHost,
-        ]);
-        expect(r.exitCode, 64);
-        expect(r.stderr, contains('--runner flutter'));
-      });
+    test('native flags + --runner dart is a hard error (exit 64)', () async {
+      final ProcessResult r = await run(<String>[
+        'up',
+        '--runner',
+        'dart',
+        '-t',
+        'bin/host.dart',
+        '--udid',
+        'SIM-UDID',
+        '--app-id',
+        'com.example.app',
+        '--native-host',
+        realHost,
+      ]);
+      expect(r.exitCode, 64);
+      expect(r.stderr, contains('--runner flutter'));
+    });
 
-      test('--udid without --app-id exits 64 naming --app-id', () async {
+    test('--udid without --app-id exits 64 naming --app-id', () async {
+      final ProcessResult r = await run(<String>[
+        'up',
+        '--runner',
+        'flutter',
+        '-t',
+        'bin/main.dart',
+        '--udid',
+        'SIM-UDID',
+        '--native-host',
+        realHost,
+      ]);
+      expect(r.exitCode, 64);
+      expect(r.stderr, contains('--app-id'));
+    });
+
+    test(
+      '--udid + --app-id without a resolvable --native-host exits 64',
+      () async {
         final ProcessResult r = await run(<String>[
           'up',
           '--runner',
@@ -120,178 +136,149 @@ void main() {
           'bin/main.dart',
           '--udid',
           'SIM-UDID',
+          '--app-id',
+          'com.example.app',
           '--native-host',
-          realHost,
+          p.join(packageRoot, 'no', 'such', 'native_host.dart'),
         ]);
         expect(r.exitCode, 64);
-        expect(r.stderr, contains('--app-id'));
-      });
+        expect(r.stderr, contains('--native-host'));
+      },
+    );
 
-      test(
-        '--udid + --app-id without a resolvable --native-host exits 64',
-        () async {
-          final ProcessResult r = await run(<String>[
+    test('without --native-host, the host resolves through the package config '
+        'from outside the repo', () async {
+      // A working directory with no lenny layout: the old cwd-relative
+      // candidates cannot exist here. The conflicting -d is validated
+      // right AFTER the native host, so the run stops before any spawn.
+      final Directory elsewhere = await Directory.systemTemp.createTemp(
+        'leonard_drive_consumer_',
+      );
+      addTearDown(() => elsewhere.delete(recursive: true));
+      final ProcessResult r =
+          await Process.run(Platform.resolvedExecutable, <String>[
+            'run',
+            entrypoint,
             'up',
             '--runner',
             'flutter',
             '-t',
-            'bin/main.dart',
+            'lib/main.dart',
             '--udid',
             'SIM-UDID',
             '--app-id',
             'com.example.app',
-            '--native-host',
-            p.join(packageRoot, 'no', 'such', 'native_host.dart'),
-          ]);
-          expect(r.exitCode, 64);
-          expect(r.stderr, contains('--native-host'));
-        },
+            '-d',
+            'OTHER-DEVICE',
+          ], workingDirectory: elsewhere.path);
+      expect(r.exitCode, 64);
+      expect(r.stderr, isNot(contains('--native-host')));
+      expect(r.stderr, contains('superseded by --udid'));
+    });
+
+    test('a stale --app gets a migration message (exit 64)', () async {
+      final ProcessResult r = await run(<String>[
+        'up',
+        '--runner',
+        'flutter',
+        '-t',
+        'bin/main.dart',
+        '--udid',
+        'SIM-UDID',
+        '--app',
+        p.join(packageRoot, 'build', 'Runner.app'),
+        '--native-host',
+        realHost,
+      ]);
+      expect(r.exitCode, 64);
+      expect(
+        r.stderr,
+        allOf(contains('--app was removed'), contains('--app-id')),
       );
+    });
 
-      test(
-        'without --native-host, the host resolves through the package config '
-        'from outside the repo',
-        () async {
-          // A working directory with no lenny layout: the old cwd-relative
-          // candidates cannot exist here. The conflicting -d is validated
-          // right AFTER the native host, so the run stops before any spawn.
-          final Directory elsewhere = await Directory.systemTemp.createTemp(
-            'leonard_drive_consumer_',
-          );
-          addTearDown(() => elsewhere.delete(recursive: true));
-          final ProcessResult r =
-              await Process.run(Platform.resolvedExecutable, <String>[
-                'run',
-                entrypoint,
-                'up',
-                '--runner',
-                'flutter',
-                '-t',
-                'lib/main.dart',
-                '--udid',
-                'SIM-UDID',
-                '--app-id',
-                'com.example.app',
-                '-d',
-                'OTHER-DEVICE',
-              ], workingDirectory: elsewhere.path);
-          expect(r.exitCode, 64);
-          expect(r.stderr, isNot(contains('--native-host')));
-          expect(r.stderr, contains('superseded by --udid'));
-        },
-      );
+    test('-d X + --udid Y (Y != X) is a hard error (exit 64)', () async {
+      final ProcessResult r = await run(<String>[
+        'up',
+        '--runner',
+        'flutter',
+        '-t',
+        'bin/main.dart',
+        '-d',
+        'deviceX',
+        '--udid',
+        'udidY',
+        '--app-id',
+        'com.example.app',
+        '--native-host',
+        realHost,
+      ]);
+      expect(r.exitCode, 64);
+      expect(r.stderr, contains('--udid'));
+    });
 
-      test('a stale --app gets a migration message (exit 64)', () async {
-        final ProcessResult r = await run(<String>[
-          'up',
-          '--runner',
-          'flutter',
-          '-t',
-          'bin/main.dart',
-          '--udid',
-          'SIM-UDID',
-          '--app',
-          p.join(packageRoot, 'build', 'Runner.app'),
-          '--native-host',
-          realHost,
-        ]);
-        expect(r.exitCode, 64);
-        expect(
-          r.stderr,
-          allOf(contains('--app was removed'), contains('--app-id')),
-        );
-      });
+    test('Appium at a dead port exits 1 with an actionable message', () async {
+      // All native preconditions valid, so validation passes and the Appium
+      // pre-flight probe runs — a dead port must surface as exit 1 naming
+      // Appium + the server URL (NOT a raw StateError).
+      final ProcessResult r = await run(<String>[
+        'up',
+        '--runner',
+        'flutter',
+        '-t',
+        'bin/main.dart',
+        '--udid',
+        'SIM-UDID',
+        '--app-id',
+        'com.example.app',
+        '--native-host',
+        realHost,
+        '--appium-server',
+        'http://127.0.0.1:1',
+      ]);
+      expect(r.exitCode, 1);
+      expect(r.stderr, contains('Appium'));
+      expect(r.stderr, contains('http://127.0.0.1:1'));
+    });
 
-      test('-d X + --udid Y (Y != X) is a hard error (exit 64)', () async {
-        final ProcessResult r = await run(<String>[
-          'up',
-          '--runner',
-          'flutter',
-          '-t',
-          'bin/main.dart',
-          '-d',
-          'deviceX',
-          '--udid',
-          'udidY',
-          '--app-id',
-          'com.example.app',
-          '--native-host',
-          realHost,
-        ]);
-        expect(r.exitCode, 64);
-        expect(r.stderr, contains('--udid'));
-      });
+    test('--platform-version reaches the Appium preflight', () async {
+      final ProcessResult r = await run(<String>[
+        'up',
+        '--runner',
+        'flutter',
+        '-t',
+        'bin/main.dart',
+        '--udid',
+        'SIM-UDID',
+        '--app-id',
+        'com.example.app',
+        '--native-host',
+        realHost,
+        '--platform',
+        'android',
+        '--platform-version',
+        '13',
+        '--appium-server',
+        'http://127.0.0.1:1',
+      ]);
+      expect(r.exitCode, 1);
+      expect(r.stderr, contains('Appium'));
+    });
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
-      test(
-        'Appium at a dead port exits 1 with an actionable message',
-        () async {
-          // All native preconditions valid, so validation passes and the Appium
-          // pre-flight probe runs — a dead port must surface as exit 1 naming
-          // Appium + the server URL (NOT a raw StateError).
-          final ProcessResult r = await run(<String>[
-            'up',
-            '--runner',
-            'flutter',
-            '-t',
-            'bin/main.dart',
-            '--udid',
-            'SIM-UDID',
-            '--app-id',
-            'com.example.app',
-            '--native-host',
-            realHost,
-            '--appium-server',
-            'http://127.0.0.1:1',
-          ]);
-          expect(r.exitCode, 1);
-          expect(r.stderr, contains('Appium'));
-          expect(r.stderr, contains('http://127.0.0.1:1'));
-        },
-      );
+  test('vm_service_ready is emitted only after down is armed', () async {
+    final Directory tmp = Directory.systemTemp.createTempSync(
+      'leonard_up_readiness_order',
+    );
+    final String pidFile = p.join(tmp.path, 'up.pid');
+    final String fixture = p.join('test', 'support', 'host_target.dart');
+    final Completer<Map<String, dynamic>> ready =
+        Completer<Map<String, dynamic>>();
+    final List<String> stdoutLines = <String>[];
+    int? targetPid;
 
-      test('--platform-version reaches the Appium preflight', () async {
-        final ProcessResult r = await run(<String>[
-          'up',
-          '--runner',
-          'flutter',
-          '-t',
-          'bin/main.dart',
-          '--udid',
-          'SIM-UDID',
-          '--app-id',
-          'com.example.app',
-          '--native-host',
-          realHost,
-          '--platform',
-          'android',
-          '--platform-version',
-          '13',
-          '--appium-server',
-          'http://127.0.0.1:1',
-        ]);
-        expect(r.exitCode, 1);
-        expect(r.stderr, contains('Appium'));
-      });
-    },
-    timeout: const Timeout(Duration(seconds: 120)),
-  );
-
-  test(
-    'vm_service_ready is emitted only after down is armed',
-    () async {
-      final Directory tmp = Directory.systemTemp.createTempSync(
-        'leonard_up_readiness_order',
-      );
-      final String pidFile = p.join(tmp.path, 'up.pid');
-      final String fixture = p.join('test', 'support', 'host_target.dart');
-      final Completer<Map<String, dynamic>> ready =
-          Completer<Map<String, dynamic>>();
-      final List<String> stdoutLines = <String>[];
-      int? targetPid;
-
-      final Process up = await Process.start(
-        Platform.resolvedExecutable,
-        <String>[
+    final Process up =
+        await Process.start(Platform.resolvedExecutable, <String>[
           'run',
           entrypoint,
           'up',
@@ -301,71 +288,67 @@ void main() {
           fixture,
           '--pid-file',
           pidFile,
-        ],
-        workingDirectory: packageRoot,
-      );
-      final Future<void> stdoutDone = up.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .forEach((String line) {
-            stdoutLines.add(line);
-            try {
-              final Object? decoded = jsonDecode(line);
-              if (decoded is Map &&
-                  decoded['event'] == 'vm_service_ready' &&
-                  !ready.isCompleted) {
-                ready.complete(decoded.cast<String, dynamic>());
-              }
-            } on FormatException {
-              // Target logs are not part of the machine-readable envelope.
+        ], workingDirectory: packageRoot);
+    final Future<void> stdoutDone = up.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .forEach((String line) {
+          stdoutLines.add(line);
+          try {
+            final Object? decoded = jsonDecode(line);
+            if (decoded is Map &&
+                decoded['event'] == 'vm_service_ready' &&
+                !ready.isCompleted) {
+              ready.complete(decoded.cast<String, dynamic>());
             }
-          });
-      final Future<void> stderrDone = up.stderr.drain<void>();
+          } on FormatException {
+            // Target logs are not part of the machine-readable envelope.
+          }
+        });
+    final Future<void> stderrDone = up.stderr.drain<void>();
 
-      try {
-        final Map<String, dynamic> envelope = await ready.future.timeout(
-          const Duration(seconds: 90),
-          onTimeout: () => throw StateError(
-            'no vm_service_ready line. up stdout:\n${stdoutLines.join('\n')}',
-          ),
-        );
-        targetPid = envelope['pid'] as int;
+    try {
+      final Map<String, dynamic> envelope = await ready.future.timeout(
+        const Duration(seconds: 90),
+        onTimeout: () => throw StateError(
+          'no vm_service_ready line. up stdout:\n${stdoutLines.join('\n')}',
+        ),
+      );
+      targetPid = envelope['pid'] as int;
 
-        // Readiness is the contract boundary: down's pid-file must already be
-        // durable at the instant this line is observed.
-        expect(File(pidFile).existsSync(), isTrue);
-        expect((await File(pidFile).readAsString()).trim(), '${up.pid}');
+      // Readiness is the contract boundary: down's pid-file must already be
+      // durable at the instant this line is observed.
+      expect(File(pidFile).existsSync(), isTrue);
+      expect((await File(pidFile).readAsString()).trim(), '${up.pid}');
 
-        final ProcessResult down = await run(<String>[
-          'down',
-          '--pid-file',
-          pidFile,
-        ]);
-        expect(down.exitCode, 0, reason: 'down stderr: ${down.stderr}');
+      final ProcessResult down = await run(<String>[
+        'down',
+        '--pid-file',
+        pidFile,
+      ]);
+      expect(down.exitCode, 0, reason: 'down stderr: ${down.stderr}');
 
-        final int code = await up.exitCode.timeout(const Duration(seconds: 30));
-        expect(code, 0, reason: 'up should exit cleanly after immediate down');
-        await Future.wait(<Future<void>>[stdoutDone, stderrDone]);
-        expect(stdoutLines, contains('{"event":"shutdown"}'));
-        expect(
-          Process.killPid(targetPid, ProcessSignal.sigkill),
-          isFalse,
-          reason: 'the pure-Dart target must be reaped before up exits',
-        );
-      } finally {
-        up.kill(ProcessSignal.sigkill);
-        if (targetPid != null) {
-          Process.killPid(targetPid, ProcessSignal.sigkill);
-        }
-        try {
-          tmp.deleteSync(recursive: true);
-        } on Object {
-          // best-effort cleanup
-        }
+      final int code = await up.exitCode.timeout(const Duration(seconds: 30));
+      expect(code, 0, reason: 'up should exit cleanly after immediate down');
+      await Future.wait(<Future<void>>[stdoutDone, stderrDone]);
+      expect(stdoutLines, contains('{"event":"shutdown"}'));
+      expect(
+        Process.killPid(targetPid, ProcessSignal.sigkill),
+        isFalse,
+        reason: 'the pure-Dart target must be reaped before up exits',
+      );
+    } finally {
+      up.kill(ProcessSignal.sigkill);
+      if (targetPid != null) {
+        Process.killPid(targetPid, ProcessSignal.sigkill);
       }
-    },
-    timeout: const Timeout(Duration(seconds: 150)),
-  );
+      try {
+        tmp.deleteSync(recursive: true);
+      } on Object {
+        // best-effort cleanup
+      }
+    }
+  }, timeout: const Timeout(Duration(seconds: 150)));
 }
 
 String _findPackageRoot() {

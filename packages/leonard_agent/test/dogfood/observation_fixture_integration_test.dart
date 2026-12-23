@@ -90,11 +90,9 @@ void main() {
 
       // Typed observation: the fixture's `routes` and `semantics`
       // round-tripped into the agent's CoreFragment.
-      expect(
-        curr.core.routeStack,
-        <String>['login'],
-        reason: 'fixture `routes` must surface as core.routeStack',
-      );
+      expect(curr.core.routeStack, <String>[
+        'login',
+      ], reason: 'fixture `routes` must surface as core.routeStack');
       expect(
         curr.core.nodes.length,
         3,

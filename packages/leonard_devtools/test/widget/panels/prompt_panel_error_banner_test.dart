@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:leonard_devtools/src/panels/model_catalog.dart';
 import 'package:leonard_devtools/src/panels/prompt_panel.dart';
 import 'package:leonard_devtools/src/panels/provider_config.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

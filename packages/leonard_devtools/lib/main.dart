@@ -4,6 +4,7 @@ import 'package:devtools_extensions/devtools_extensions.dart';
 import 'package:dtd/dtd.dart';
 import 'package:leonard_agent/leonard_agent.dart'
     show BindingNotInitializedError, LeonardSession, ExtensionManifestEntry;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:genesis_foundation/genesis_foundation.dart';
 import 'package:leonard_contract/leonard_contract.dart';
