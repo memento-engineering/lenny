@@ -24,6 +24,7 @@ build/
 pubspec.lock
 **/.idea/
 **/*.iml
+.fvm/
 
 # Per-user Flutter DevTools enablement state (extensions: ... toggles).
 # Regenerated locally; not a project default.
