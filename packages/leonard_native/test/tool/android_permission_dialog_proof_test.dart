@@ -279,84 +279,80 @@ void main() {
     });
   }
 
-  test(
-    'drives exercise and capture orchestration offline',
-    () async {
-      final Directory packageRoot = await Directory.systemTemp.createTemp(
-        'android-permission-proof-',
-      );
-      addTearDown(() async {
-        if (await packageRoot.exists()) {
-          await packageRoot.delete(recursive: true);
-        }
-      });
-      await Directory(
-        '${packageRoot.path}/test/fixtures',
-      ).create(recursive: true);
+  test('drives exercise and capture orchestration offline', () async {
+    final Directory packageRoot = await Directory.systemTemp.createTemp(
+      'android-permission-proof-',
+    );
+    addTearDown(() async {
+      if (await packageRoot.exists()) {
+        await packageRoot.delete(recursive: true);
+      }
+    });
+    await Directory(
+      '${packageRoot.path}/test/fixtures',
+    ).create(recursive: true);
 
-      final FakeAppiumClientFactory exerciseAppium = _appiumRig();
-      final FakeProcessLedger exerciseProcess = _processRig(exerciseAppium);
-      int exerciseSettles = 0;
-      final AndroidPermissionDialogProof exerciseProof =
-          AndroidPermissionDialogProof(
-            runProcess: exerciseProcess.run,
-            clientFactory: exerciseAppium.call,
-            packageRoot: packageRoot,
-            actionSettleDelay: () async {
-              exerciseSettles += 1;
-            },
-          );
+    final FakeAppiumClientFactory exerciseAppium = _appiumRig();
+    final FakeProcessLedger exerciseProcess = _processRig(exerciseAppium);
+    int exerciseSettles = 0;
+    final AndroidPermissionDialogProof exerciseProof =
+        AndroidPermissionDialogProof(
+          runProcess: exerciseProcess.run,
+          clientFactory: exerciseAppium.call,
+          packageRoot: packageRoot,
+          actionSettleDelay: () async {
+            exerciseSettles += 1;
+          },
+        );
 
-      final ActionEvidence action = await exerciseProof.exercise(
-        'permission_allow',
-        '13',
-      );
-      expect(action, (
-        key: 'permission_allow',
-        result: 'returned',
-        dialogBefore: true,
-        dialogAfter: false,
-        grantedAfter: true,
-        backPosted: false,
-      ));
-      expect(exerciseProcess.resetCycleCount, 1);
-      expect(exerciseAppium.sessionCount, 1);
-      expect(exerciseAppium.pressKeys, <String>['permission_allow']);
-      expect(exerciseSettles, 1);
+    final ActionEvidence action = await exerciseProof.exercise(
+      'permission_allow',
+      '13',
+    );
+    expect(action, (
+      key: 'permission_allow',
+      result: 'returned',
+      dialogBefore: true,
+      dialogAfter: false,
+      grantedAfter: true,
+      backPosted: false,
+    ));
+    expect(exerciseProcess.resetCycleCount, 1);
+    expect(exerciseAppium.sessionCount, 1);
+    expect(exerciseAppium.pressKeys, <String>['permission_allow']);
+    expect(exerciseSettles, 1);
 
-      final FakeAppiumClientFactory captureAppium = _appiumRig();
-      final FakeProcessLedger captureProcess = _processRig(captureAppium);
-      int captureSettles = 0;
-      final AndroidPermissionDialogProof captureProof =
-          AndroidPermissionDialogProof(
-            runProcess: captureProcess.run,
-            clientFactory: captureAppium.call,
-            packageRoot: packageRoot,
-            actionSettleDelay: () async {
-              captureSettles += 1;
-            },
-          );
+    final FakeAppiumClientFactory captureAppium = _appiumRig();
+    final FakeProcessLedger captureProcess = _processRig(captureAppium);
+    int captureSettles = 0;
+    final AndroidPermissionDialogProof captureProof =
+        AndroidPermissionDialogProof(
+          runProcess: captureProcess.run,
+          clientFactory: captureAppium.call,
+          packageRoot: packageRoot,
+          actionSettleDelay: () async {
+            captureSettles += 1;
+          },
+        );
 
-      await captureProof.capture();
+    await captureProof.capture();
 
-      expect(await captureProof.fixture.exists(), isTrue);
-      expect(await captureProof.receipt.exists(), isTrue);
-      final Map<String, Object?> capturedReceipt =
-          (jsonDecode(await captureProof.receipt.readAsString()) as Map)
-              .cast<String, Object?>();
-      expect(capturedReceipt['actions'], hasLength(3));
-      expect(capturedReceipt['appiumRequests'], hasLength(4));
-      expect(captureProcess.invocations, hasLength(27));
-      expect(captureAppium.requests, hasLength(26));
-      expect(captureSettles, 2);
-      expect(captureProcess.resetCycleCount, 4);
-      expect(captureAppium.sessionCount, 4);
-      expect(captureAppium.pressKeys, <String>[
-        'dismiss_overlay',
-        'permission_allow',
-        'permission_deny',
-      ]);
-    },
-    timeout: const Timeout(Duration(seconds: 30)),
-  );
+    expect(await captureProof.fixture.exists(), isTrue);
+    expect(await captureProof.receipt.exists(), isTrue);
+    final Map<String, Object?> capturedReceipt =
+        (jsonDecode(await captureProof.receipt.readAsString()) as Map)
+            .cast<String, Object?>();
+    expect(capturedReceipt['actions'], hasLength(3));
+    expect(capturedReceipt['appiumRequests'], hasLength(4));
+    expect(captureProcess.invocations, hasLength(27));
+    expect(captureAppium.requests, hasLength(26));
+    expect(captureSettles, 2);
+    expect(captureProcess.resetCycleCount, 4);
+    expect(captureAppium.sessionCount, 4);
+    expect(captureAppium.pressKeys, <String>[
+      'dismiss_overlay',
+      'permission_allow',
+      'permission_deny',
+    ]);
+  }, timeout: const Timeout(Duration(seconds: 30)));
 }

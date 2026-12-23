@@ -66,10 +66,10 @@ void main() {
           'second call must return the existing binding without '
           'replacing the extension list',
     );
-    expect(
-      initial.extensions.map((p) => p.namespace).toList(),
-      <String>['a', 'b', 'a'],
-      reason: 'idempotent call must not mutate the stored extension list',
-    );
+    expect(initial.extensions.map((p) => p.namespace).toList(), <String>[
+      'a',
+      'b',
+      'a',
+    ], reason: 'idempotent call must not mutate the stored extension list');
   });
 }

@@ -186,53 +186,49 @@ void main() {
   });
 
   group('AgentDogfoodHarness.run()', () {
-    test(
-      'budgetExceeded on hanging VmService within total budget',
-      () async {
-        final sink = _MemorySink();
-        final harness = AgentDogfoodHarness(
-          vm: _HangingVmService(),
-          isolateId: 'isolate-0',
-          swiftInferConfig: _config,
-          goal: 'turn on dark mode',
-          tools: _tools,
-          fixture: ObservationFixture.empty(),
-          maxTurns: 1,
-          // Small budget keeps the test wall-clock-bounded; total budget
-          // is 50ms + 5s slack = ~5.05s.
-          maxTurnBudgetMs: 50,
-          traceSink: sink,
-          tracePath: '<memory>',
-        );
+    test('budgetExceeded on hanging VmService within total budget', () async {
+      final sink = _MemorySink();
+      final harness = AgentDogfoodHarness(
+        vm: _HangingVmService(),
+        isolateId: 'isolate-0',
+        swiftInferConfig: _config,
+        goal: 'turn on dark mode',
+        tools: _tools,
+        fixture: ObservationFixture.empty(),
+        maxTurns: 1,
+        // Small budget keeps the test wall-clock-bounded; total budget
+        // is 50ms + 5s slack = ~5.05s.
+        maxTurnBudgetMs: 50,
+        traceSink: sink,
+        tracePath: '<memory>',
+      );
 
-        final sw = Stopwatch()..start();
-        final DogfoodRunResult r = await harness.run();
-        sw.stop();
+      final sw = Stopwatch()..start();
+      final DogfoodRunResult r = await harness.run();
+      sw.stop();
 
-        expect(r.outcome, DogfoodOutcome.budgetExceeded);
-        expect(r.toolCallCount, 0);
-        expect(r.turnCount, 1);
-        expect(r.tracePath, '<memory>');
-        expect(r.exception, isNotNull);
-        expect(sw.elapsed.inSeconds, lessThan(20));
-        // The trace must contain a header and a footer; the footer
-        // carries the outcome name.
-        expect(
-          sink.lines.any((String l) => l.contains('dogfood_header')),
-          isTrue,
-        );
-        expect(
-          sink.lines.any(
-            (String l) =>
-                l.contains('dogfood_footer') &&
-                l.contains(DogfoodOutcome.budgetExceeded.name),
-          ),
-          isTrue,
-        );
-        expect(sink.closed, isTrue);
-      },
-      timeout: const Timeout(Duration(seconds: 30)),
-    );
+      expect(r.outcome, DogfoodOutcome.budgetExceeded);
+      expect(r.toolCallCount, 0);
+      expect(r.turnCount, 1);
+      expect(r.tracePath, '<memory>');
+      expect(r.exception, isNotNull);
+      expect(sw.elapsed.inSeconds, lessThan(20));
+      // The trace must contain a header and a footer; the footer
+      // carries the outcome name.
+      expect(
+        sink.lines.any((String l) => l.contains('dogfood_header')),
+        isTrue,
+      );
+      expect(
+        sink.lines.any(
+          (String l) =>
+              l.contains('dogfood_footer') &&
+              l.contains(DogfoodOutcome.budgetExceeded.name),
+        ),
+        isTrue,
+      );
+      expect(sink.closed, isTrue);
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     test(
       'typedException when handshake rejects (BindingNotInitialized)',
@@ -269,52 +265,46 @@ void main() {
       },
     );
 
-    test(
-      'failed turn does not mask original error with StateError',
-      () async {
-        // Regression: when LoopDriver.runTurn enters its
-        // failure branch and writes through its own TrajectoryWriter, the
-        // header invariant used to trip with
-        // `StateError: writeHeader must precede turns/events`, masking the
-        // original turn failure. The fix is to writeHeader on the
-        // discardWriter before driver.runSession starts.
-        final sink = _MemorySink();
-        final harness = AgentDogfoodHarness(
-          vm: _HandshakeOkThenHangingVmService(),
-          isolateId: 'isolate-0',
-          swiftInferConfig: _config,
-          goal: 'g',
-          tools: _tools,
-          fixture: ObservationFixture.empty(),
-          maxTurns: 1,
-          maxTurnBudgetMs: 50,
-          traceSink: sink,
-          tracePath: '<memory>',
-        );
+    test('failed turn does not mask original error with StateError', () async {
+      // Regression: when LoopDriver.runTurn enters its
+      // failure branch and writes through its own TrajectoryWriter, the
+      // header invariant used to trip with
+      // `StateError: writeHeader must precede turns/events`, masking the
+      // original turn failure. The fix is to writeHeader on the
+      // discardWriter before driver.runSession starts.
+      final sink = _MemorySink();
+      final harness = AgentDogfoodHarness(
+        vm: _HandshakeOkThenHangingVmService(),
+        isolateId: 'isolate-0',
+        swiftInferConfig: _config,
+        goal: 'g',
+        tools: _tools,
+        fixture: ObservationFixture.empty(),
+        maxTurns: 1,
+        maxTurnBudgetMs: 50,
+        traceSink: sink,
+        tracePath: '<memory>',
+      );
 
-        final DogfoodRunResult r = await harness.run();
+      final DogfoodRunResult r = await harness.run();
 
-        expect(r.exception, isNot(isA<StateError>()));
-        // No trace line carries the historic StateError message.
-        expect(
-          sink.lines.every(
-            (String l) => !l.contains('writeHeader must precede'),
-          ),
-          isTrue,
-          reason:
-              'no trace line may carry the historic header-invariant '
-              'StateError; got: ${sink.lines}',
-        );
-        // The harness still surfaces a meaningful outcome (the per-turn /
-        // session budget trips because the VmService hangs after the
-        // handshake).
-        expect(
-          r.outcome,
-          anyOf(DogfoodOutcome.budgetExceeded, DogfoodOutcome.typedException),
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 30)),
-    );
+      expect(r.exception, isNot(isA<StateError>()));
+      // No trace line carries the historic StateError message.
+      expect(
+        sink.lines.every((String l) => !l.contains('writeHeader must precede')),
+        isTrue,
+        reason:
+            'no trace line may carry the historic header-invariant '
+            'StateError; got: ${sink.lines}',
+      );
+      // The harness still surfaces a meaningful outcome (the per-turn /
+      // session budget trips because the VmService hangs after the
+      // handshake).
+      expect(
+        r.outcome,
+        anyOf(DogfoodOutcome.budgetExceeded, DogfoodOutcome.typedException),
+      );
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     test('harnessError termination surfaces exception text and harness_error '
         'footer field', () async {
@@ -424,41 +414,37 @@ void main() {
       timeout: const Timeout(Duration(seconds: 30)),
     );
 
-    test(
-      'dogfood_turn line absent when no turn ever completes',
-      () async {
-        // Counterpart to the above: _HangingVmService hangs the
-        // handshake itself, so the harness exits via the total-run
-        // TimeoutException before any LoopDriver turn writes through
-        // the interceptor. The trace must carry header + footer and
-        // zero dogfood_turn lines.
-        final sink = _MemorySink();
-        final harness = AgentDogfoodHarness(
-          vm: _HangingVmService(),
-          isolateId: 'isolate-0',
-          swiftInferConfig: _config,
-          goal: 'g',
-          tools: _tools,
-          fixture: ObservationFixture.empty(),
-          maxTurns: 1,
-          maxTurnBudgetMs: 50,
-          traceSink: sink,
-          tracePath: '<memory>',
-        );
-        await harness.run();
-        final int turnCount = sink.lines
-            .where((String l) => l.contains('"dogfood_turn"'))
-            .length;
-        expect(
-          turnCount,
-          0,
-          reason:
-              'no LoopDriver turn ever wrote; expected zero '
-              'dogfood_turn lines, got ${sink.lines}',
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 30)),
-    );
+    test('dogfood_turn line absent when no turn ever completes', () async {
+      // Counterpart to the above: _HangingVmService hangs the
+      // handshake itself, so the harness exits via the total-run
+      // TimeoutException before any LoopDriver turn writes through
+      // the interceptor. The trace must carry header + footer and
+      // zero dogfood_turn lines.
+      final sink = _MemorySink();
+      final harness = AgentDogfoodHarness(
+        vm: _HangingVmService(),
+        isolateId: 'isolate-0',
+        swiftInferConfig: _config,
+        goal: 'g',
+        tools: _tools,
+        fixture: ObservationFixture.empty(),
+        maxTurns: 1,
+        maxTurnBudgetMs: 50,
+        traceSink: sink,
+        tracePath: '<memory>',
+      );
+      await harness.run();
+      final int turnCount = sink.lines
+          .where((String l) => l.contains('"dogfood_turn"'))
+          .length;
+      expect(
+        turnCount,
+        0,
+        reason:
+            'no LoopDriver turn ever wrote; expected zero '
+            'dogfood_turn lines, got ${sink.lines}',
+      );
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     test(
       'verbose mode logs one [dogfood] turn line per dogfood_turn',

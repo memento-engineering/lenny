@@ -350,11 +350,11 @@ void main() {
         },
       );
       await h.shutdown();
-      expect(
-        events,
-        <String>['native', 'flutter', 'sim'],
-        reason: 'serial dependency-reverse teardown: sim shutdown runs last',
-      );
+      expect(events, <String>[
+        'native',
+        'flutter',
+        'sim',
+      ], reason: 'serial dependency-reverse teardown: sim shutdown runs last');
       expect(simUdid, 'SIM-OWNED', reason: 'sim hook gets the shared udid');
     });
   });
