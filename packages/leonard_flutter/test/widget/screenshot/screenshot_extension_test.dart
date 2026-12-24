@@ -379,6 +379,24 @@ void main() {
     },
   );
 
+  testWidgets(
+    'captureScreenshot keeps the physical size of the view at a fractional '
+    'ratio',
+    (WidgetTester tester) async {
+      // At this ratio the logical size times the ratio lands just above the
+      // whole physical size, on both axes.
+      tester.view.physicalSize = const Size(1600, 800);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const ColoredBox(color: Color(0xFFFF0000)));
+
+      final ScreenshotResult? result = await tester.runAsync(captureScreenshot);
+
+      expect(result!.widthPx, 1600);
+      expect(result.heightPx, 800);
+    },
+  );
+
   testWidgets('captureRenderViewLayer has no image before the first frame', (
     WidgetTester tester,
   ) async {

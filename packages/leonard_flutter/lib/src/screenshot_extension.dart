@@ -101,10 +101,10 @@ Future<ui.Image?> captureRenderViewLayer(
     return null;
   }
   // The root layer already scales logical pixels by the device pixel ratio,
-  // so it renders its physical bounds one to one.
-  final ui.Size physical =
-      renderView.size * renderView.configuration.devicePixelRatio;
-  return layer.toImage(ui.Offset.zero & physical);
+  // so it renders its physical bounds one to one. `toPhysicalSize` holds the
+  // size to the view's physical constraints, so rounding never adds a pixel.
+  final ui.Size size = renderView.configuration.toPhysicalSize(renderView.size);
+  return layer.toImage(ui.Offset.zero & size);
 }
 
 /// Captures the first of [views] using [capture].
