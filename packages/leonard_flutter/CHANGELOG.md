@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5-dev.4
+
+- The same code as 0.4.5-dev.3, which was tagged and never reached pub.dev:
+  its changes, listed below, first ship here.
+
 ## 0.4.5-dev.3
 
 - Fix: `ext.leonard.core.screenshot` no longer fails with `capture_failed`
