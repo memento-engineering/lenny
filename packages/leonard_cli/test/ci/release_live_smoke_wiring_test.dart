@@ -21,7 +21,7 @@ void main() {
         live,
         contains("if: needs.parse.outputs.package == 'leonard_flutter'"),
       );
-      expect(live, contains('runs-on: macos-14'));
+      expect(live, contains('runs-on: macos-26'));
       expect(live, contains('timeout-minutes: 15'));
       // The live smoke must run the Flutter that CI tests on: a stale pin
       // here resolves an older Dart SDK than the workspace requires and the
