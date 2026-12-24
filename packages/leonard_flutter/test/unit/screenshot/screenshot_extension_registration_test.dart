@@ -38,6 +38,14 @@ void main() {
     expect(ScreenshotConfig.defaultEnabledForTextModel, isFalse);
   });
 
+  test('ScreenshotConfig keeps the old timeout name as an alias', () {
+    expect(ScreenshotConfig.captureTimeout, const Duration(seconds: 3));
+    expect(
+      ScreenshotConfig.inspectorCaptureTimeout,
+      ScreenshotConfig.captureTimeout,
+    );
+  });
+
   test('ScreenshotResult keeps the exact four-key JSON shape', () async {
     final developer.ServiceExtensionResponse response =
         await screenshotServiceExtensionResponse(

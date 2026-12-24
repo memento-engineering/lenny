@@ -114,7 +114,7 @@ Future<ScreenshotResult> captureViewScreenshot({
   required Iterable<FlutterView> views,
   required ViewImageCapture capture,
   ScreenshotPngEncoder encodePng = _encodePng,
-  Duration timeout = ScreenshotConfig.inspectorCaptureTimeout,
+  Duration timeout = ScreenshotConfig.captureTimeout,
 }) async {
   final Iterator<FlutterView> iterator = views.iterator;
   if (!iterator.moveNext()) {

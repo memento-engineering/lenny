@@ -8,7 +8,11 @@ class ScreenshotConfig {
   static const bool defaultEnabledForTextModel = false;
 
   /// Total budget for in-process capture and PNG encoding.
-  static const Duration inspectorCaptureTimeout = Duration(seconds: 3);
+  static const Duration captureTimeout = Duration(seconds: 3);
+
+  /// The earlier name of [captureTimeout].
+  @Deprecated('Use captureTimeout instead.')
+  static const Duration inspectorCaptureTimeout = captureTimeout;
 
   const ScreenshotConfig._();
 }
