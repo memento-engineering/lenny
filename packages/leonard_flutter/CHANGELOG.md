@@ -14,6 +14,9 @@
   pixel per physical pixel. The wire shape is unchanged; `no_root_widget` is
   no longer reported, since a view without a widget tree has no render view
   and reports `no_render_view`.
+- `ScreenshotConfig.captureTimeout` replaces
+  `ScreenshotConfig.inspectorCaptureTimeout`, which is deprecated and equal to
+  it. The value stays three seconds.
 
 ## 0.4.5-dev.2
 

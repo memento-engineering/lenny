@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show PipelineOwner, RenderView, ViewConfiguration;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:leonard_flutter/src/screenshot_config.dart';
 import 'package:leonard_flutter/src/screenshot_extension.dart';
 
 const String _onePixelPng =
@@ -97,6 +98,19 @@ int _pixel(ByteData rgba, int width, double x, double y) {
       rgba.getUint8(offset + 2);
 }
 
+/// A second view, told apart from the wrapped one only by its [viewId].
+class _OtherView extends TestFlutterView {
+  _OtherView(TestFlutterView view)
+    : super(
+        view: view,
+        platformDispatcher: view.platformDispatcher,
+        display: view.display,
+      );
+
+  @override
+  int get viewId => 100;
+}
+
 Future<ui.Image?> _unexpectedCapture(ui.FlutterView view) {
   throw StateError('View capture should not have been called');
 }
@@ -163,6 +177,13 @@ void main() {
   testWidgets('captureViewScreenshot reports distinct failure codes', (
     WidgetTester tester,
   ) async {
+    final List<ui.Image> encodedImages = <ui.Image>[];
+    Future<ui.Image> createEncodedImage() async {
+      final ui.Image image = await _createOnePixelImage();
+      encodedImages.add(image);
+      return image;
+    }
+
     final List<
       ({
         String label,
@@ -236,7 +257,7 @@ void main() {
             reason: 'encode_failed',
             maximumElapsed: null,
             run: () async {
-              final ui.Image image = await _createOnePixelImage();
+              final ui.Image image = await createEncodedImage();
               return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
                 capture: _FakeViewCapture(image: image).call,
@@ -249,7 +270,7 @@ void main() {
             reason: 'encode_failed',
             maximumElapsed: null,
             run: () async {
-              final ui.Image image = await _createOnePixelImage();
+              final ui.Image image = await createEncodedImage();
               return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
                 capture: _FakeViewCapture(image: image).call,
@@ -264,7 +285,7 @@ void main() {
             reason: 'encode_failed',
             maximumElapsed: null,
             run: () async {
-              final ui.Image image = await _createOnePixelImage();
+              final ui.Image image = await createEncodedImage();
               return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
                 capture: _FakeViewCapture(image: image).call,
@@ -279,7 +300,7 @@ void main() {
             reason: 'encode_failed',
             maximumElapsed: null,
             run: () async {
-              final ui.Image image = await _createOnePixelImage();
+              final ui.Image image = await createEncodedImage();
               return captureViewScreenshot(
                 views: <ui.FlutterView>[tester.view],
                 capture: _FakeViewCapture(image: image).call,
@@ -319,6 +340,52 @@ void main() {
       'capture_failed',
       'encode_failed',
     });
+    expect(encodedImages, hasLength(4));
+    expect(
+      encodedImages.map((ui.Image image) => image.debugDisposed),
+      everyElement(isTrue),
+    );
+  });
+
+  testWidgets('captureViewScreenshot gives up after the configured timeout', (
+    WidgetTester tester,
+  ) async {
+    Object? error;
+    unawaited(
+      captureViewScreenshot(
+        views: <ui.FlutterView>[tester.view],
+        capture: _FakeViewCapture(stall: true).call,
+      ).then<void>((_) {}, onError: (Object e) => error = e),
+    );
+
+    const Duration step = Duration(milliseconds: 1);
+    await tester.pump(ScreenshotConfig.captureTimeout - step);
+    expect(error, isNull);
+    await tester.pump(step);
+    expect(error, _isUnavailable('capture_timeout'));
+  });
+
+  testWidgets('captureViewScreenshot disposes an image that arrives after the '
+      'timeout', (WidgetTester tester) async {
+    final ui.Image image = await _createOnePixelImage();
+    final Completer<ui.Image?> capture = Completer<ui.Image?>();
+    Object? error;
+    unawaited(
+      captureViewScreenshot(
+        views: <ui.FlutterView>[tester.view],
+        capture: (ui.FlutterView _) => capture.future,
+        encodePng: (ui.Image _) async => _paddedPngByteData(),
+        timeout: const Duration(milliseconds: 25),
+      ).then<void>((_) {}, onError: (Object e) => error = e),
+    );
+    await tester.pump(const Duration(milliseconds: 25));
+    expect(error, _isUnavailable('capture_timeout'));
+    expect(image.debugDisposed, isFalse);
+
+    capture.complete(image);
+    await tester.pump();
+
+    expect(image.debugDisposed, isTrue);
   });
 
   testWidgets(
@@ -378,6 +445,110 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'captureScreenshot keeps the physical size of the view at a fractional '
+    'ratio',
+    (WidgetTester tester) async {
+      // At this ratio the logical size times the ratio lands just above the
+      // whole physical size, on both axes.
+      tester.view.physicalSize = const Size(1600, 800);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const ColoredBox(color: Color(0xFFFF0000)));
+
+      final ScreenshotResult? result = await tester.runAsync(captureScreenshot);
+
+      expect(result!.widthPx, 1600);
+      expect(result.heightPx, 800);
+    },
+  );
+
+  testWidgets(
+    'captureScreenshot returns the last frame whole while a resize waits for '
+    'its frame',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const ColoredBox(color: Color(0xFFFF0000)));
+
+      // The render view takes the new constraints at once, but its size and
+      // its layers stay the last frame's until the next one.
+      tester.view.physicalSize = const Size(1600, 800);
+      final ScreenshotResult? result = await tester.runAsync(captureScreenshot);
+      final ByteData? rgba = await tester.runAsync(
+        () => _decodeRgba(result!.pngBase64),
+      );
+
+      expect(result!.widthPx, 800);
+      expect(result.heightPx, 1600);
+      expect(_pixel(rgba!, result.widthPx, 799, 1599), 0xFFFF0000);
+    },
+  );
+
+  testWidgets(
+    'captureScreenshot waits for the frame that repaints a view whose pixel '
+    'ratio changed',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const ColoredBox(color: Color(0xFFFF0000)));
+
+      // A new ratio swaps in an empty root layer until the next frame.
+      tester.view.devicePixelRatio = 2;
+      final ScreenshotResult? result = await tester.runAsync(() async {
+        final Future<ScreenshotResult> capture = captureScreenshot();
+        await tester.pump();
+        return capture;
+      });
+      final ByteData? rgba = await tester.runAsync(
+        () => _decodeRgba(result!.pngBase64),
+      );
+
+      expect(result!.widthPx, 800);
+      expect(result.heightPx, 600);
+      expect(_pixel(rgba!, result.widthPx, 400, 300), 0xFFFF0000);
+    },
+  );
+
+  testWidgets('captureScreenshot captures a view that paints nothing', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+
+    final ScreenshotResult? result = await tester.runAsync(captureScreenshot);
+
+    expect(result!.widthPx, tester.view.physicalSize.width);
+    expect(result.heightPx, tester.view.physicalSize.height);
+  });
+
+  testWidgets('captureRenderViewLayer picks the render view of the view', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const ColoredBox(color: Color(0xFFFF0000)));
+    final RenderView other = RenderView(view: _OtherView(tester.view));
+    addTearDown(other.dispose);
+
+    // Taking the first render view would find no layer and give no image.
+    final ui.Image? image = await tester.runAsync<ui.Image?>(
+      () => captureRenderViewLayer(
+        tester.view,
+        renderViews: <RenderView>[
+          other,
+          tester.binding.renderViews.singleWhere(
+            (RenderView renderView) => renderView.flutterView == tester.view,
+          ),
+        ],
+      ),
+    );
+    addTearDown(() => image?.dispose());
+
+    expect(image, isNotNull);
+    expect(image!.width, tester.view.physicalSize.width);
+    expect(image.height, tester.view.physicalSize.height);
+  });
 
   testWidgets('captureRenderViewLayer has no image before the first frame', (
     WidgetTester tester,

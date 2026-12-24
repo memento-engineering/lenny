@@ -12,7 +12,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - core-screenshot-renders-the-views-composited-layers
   bead: null
   legacy-id: "A2"
 ---

@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show FlutterView, PlatformDispatcher;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/rendering.dart'
     show ContainerLayer, OffsetLayer, RenderView, RendererBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import 'screenshot_config.dart';
 
@@ -78,33 +80,59 @@ Future<ScreenshotResult> captureScreenshot() {
 /// under the root, including routes an `Overlay` keeps offstage without laying
 /// them out, and reading their size fails a debug assertion. The composited
 /// layer tree holds only what was painted.
+///
+/// A change of the device pixel ratio empties the root layer until the next
+/// frame paints it, so the capture then waits for that frame.
 Future<ui.Image?> captureRenderViewLayer(
   FlutterView view, {
   Iterable<RenderView>? renderViews,
 }) async {
-  RenderView? renderView;
+  RenderView? match;
   for (final RenderView candidate
       in renderViews ?? RendererBinding.instance.renderViews) {
     if (candidate.flutterView.viewId == view.viewId) {
-      renderView = candidate;
+      match = candidate;
       break;
     }
   }
-  if (renderView == null) {
+  if (match == null) {
     throw const ScreenshotUnavailable('no_render_view');
   }
-  // Outside debug builds the root layer is reachable only through this
-  // protected getter; the inspector reads the same layer as `debugLayer`.
-  // ignore: invalid_use_of_protected_member
-  final ContainerLayer? layer = renderView.layer;
-  if (layer is! OffsetLayer || renderView.size.isEmpty) {
+  final RenderView renderView = match;
+
+  OffsetLayer? laidOutRootLayer() {
+    // Outside debug builds the root layer is reachable only through this
+    // protected getter; the inspector reads the same layer as `debugLayer`.
+    // ignore: invalid_use_of_protected_member
+    final ContainerLayer? layer = renderView.layer;
+    return layer is OffsetLayer && !renderView.size.isEmpty ? layer : null;
+  }
+
+  OffsetLayer? layer = laidOutRootLayer();
+  if (layer != null &&
+      layer.firstChild == null &&
+      SchedulerBinding.instance.hasScheduledFrame) {
+    await SchedulerBinding.instance.endOfFrame;
+    layer = laidOutRootLayer();
+  }
+  if (layer == null) {
     return null;
   }
   // The root layer already scales logical pixels by the device pixel ratio,
-  // so it renders its physical bounds one to one.
+  // so it renders its physical bounds one to one. `toImage` rounds up, so the
+  // floating-point error of the product is taken off first, or it could add a
+  // pixel. `ViewConfiguration.toPhysicalSize` is not used: between a resize and
+  // its frame it clamps the last frame's size to the new constraints.
   final ui.Size physical =
       renderView.size * renderView.configuration.devicePixelRatio;
-  return layer.toImage(ui.Offset.zero & physical);
+  return layer.toImage(
+    ui.Rect.fromLTWH(
+      0,
+      0,
+      (physical.width - precisionErrorTolerance).ceilToDouble(),
+      (physical.height - precisionErrorTolerance).ceilToDouble(),
+    ),
+  );
 }
 
 /// Captures the first of [views] using [capture].
@@ -114,7 +142,7 @@ Future<ScreenshotResult> captureViewScreenshot({
   required Iterable<FlutterView> views,
   required ViewImageCapture capture,
   ScreenshotPngEncoder encodePng = _encodePng,
-  Duration timeout = ScreenshotConfig.inspectorCaptureTimeout,
+  Duration timeout = ScreenshotConfig.captureTimeout,
 }) async {
   final Iterator<FlutterView> iterator = views.iterator;
   if (!iterator.moveNext()) {
