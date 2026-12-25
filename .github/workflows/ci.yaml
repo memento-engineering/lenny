@@ -46,6 +46,24 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: dart test
 
+  sample-app-android:
+    # Nothing else builds the sample app for Android. A Flutter that refuses
+    # the app's Gradle, Android Gradle plugin or Kotlin version fails here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+      - run: flutter pub get
+      - run: flutter build apk --debug
+        working-directory: packages/leonard_flutter/example/sample_app
+
   coverage:
     runs-on: ubuntu-latest
     steps:
@@ -286,12 +304,16 @@ jobs:
   # `ci-required` so renaming the jobs above never silently un-gates merges.
   ci-required:
     if: always()
-    needs: [analyze-and-test]
+    needs: [analyze-and-test, sample-app-android]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs succeeded
         run: |
           if [ "${{ needs.analyze-and-test.result }}" != "success" ]; then
             echo "analyze-and-test did not succeed: ${{ needs.analyze-and-test.result }}"
+            exit 1
+          fi
+          if [ "${{ needs.sample-app-android.result }}" != "success" ]; then
+            echo "sample-app-android did not succeed: ${{ needs.sample-app-android.result }}"
             exit 1
           fi
