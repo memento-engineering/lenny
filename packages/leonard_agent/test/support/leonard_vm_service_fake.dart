@@ -14,7 +14,9 @@
 ///   },
 ///   observationBundle: <String, dynamic>{
 ///     'semantics': <dynamic>[],
-///     'routes': <String>['login'],
+///     'route_layers': <dynamic>[
+///       <String, dynamic>{'node': 1, 'name': 'Login'},
+///     ],
 ///     'errors': <dynamic>[],
 ///     'stability': <String, dynamic>{
 ///       'policy': 'action_relative',

@@ -47,7 +47,7 @@ Map<String, Object?> _harvestCoreFragment(genesis.Component component) {
 /// `extensions` map on both sides.
 Map<String, Object?> _wrap(Map<String, Object?> coreFrag) => <String, Object?>{
   'semantics': coreFrag['semantics'] ?? <Object?>[],
-  'routes': coreFrag['routes'] ?? <Object?>[],
+  'route_layers': coreFrag['route_layers'] ?? <Object?>[],
   'errors': coreFrag['errors'] ?? <Object?>[],
   'stability': coreFrag['stability'] ?? <String, Object?>{},
   'extensions': <String, Object?>{},
@@ -60,16 +60,13 @@ void main() {
     // golden's stability is a curated fixture
     // ({"policy":"action_relative","reason":"idle"}) that differs from a live
     // StabilityMetadata.toJson(); feeding it verbatim lets the golden
-    // assertion cover all four core keys (semantics, routes, errors,
-    // stability), not just three.
+    // assertion cover all three core keys it holds (semantics, errors,
+    // stability), not just two.
     final Map<String, Object?> golden = _loadGolden('core');
     final List<Map<String, Object>> semantics =
         (golden['semantics'] as List<Object?>)
             .map((Object? e) => (e as Map).cast<String, Object>())
             .toList(growable: false);
-    final List<String> routes = (golden['routes'] as List<Object?>)
-        .map((Object? e) => e as String)
-        .toList(growable: false);
     final List<Map<String, Object?>> errors =
         (golden['errors'] as List<Object?>)
             .map((Object? e) => (e as Map).cast<String, Object?>())
@@ -79,7 +76,6 @@ void main() {
 
     final CoreFragmentValues values = CoreFragmentValues(
       semantics: semantics,
-      routes: routes,
       errors: errors,
       stability: stability,
     );
@@ -88,7 +84,6 @@ void main() {
     final Map<String, Object?> perception = _harvestCoreFragment(
       buildCorePerceptionComponent(
         semantics: semantics,
-        routes: routes,
         errors: errors,
         stability: stability,
       ),
@@ -107,7 +102,6 @@ void main() {
     // Golden anchor: both paths reproduce every core key in the golden.
     for (final String key in const <String>[
       'semantics',
-      'routes',
       'errors',
       'stability',
     ]) {
@@ -157,7 +151,6 @@ void main() {
         extensionsBusy: <ExtensionBusy>[],
         settled: true,
       );
-      List<String> routeStackProvider() => <String>['home'];
       List<Map<String, Object?>> routeLayersProvider() =>
           <Map<String, Object?>>[
             <String, Object?>{'node': 1, 'name': null},
@@ -171,7 +164,6 @@ void main() {
         stability: stability,
         includeScreenshot: false,
         captureScreenshot: null,
-        routeStackProvider: routeStackProvider,
         routeLayersProvider: routeLayersProvider,
       );
       final Map<String, Object?> legacy = values.toMap();
@@ -179,7 +171,6 @@ void main() {
       final Map<String, Object?> perception = _harvestCoreFragment(
         buildCorePerceptionComponent(
           semantics: values.semantics,
-          routes: values.routes,
           routeLayers: values.routeLayers,
           errors: values.errors,
           stability: values.stability,
@@ -219,13 +210,11 @@ void main() {
         stability: stability,
         includeScreenshot: true,
         captureScreenshot: () async => 'AAAA',
-        routeStackProvider: () => const <String>[],
       );
       final Map<String, Object?> legacyWith = valuesWith.toMap();
       final Map<String, Object?> perceptionWith = _harvestCoreFragment(
         buildCorePerceptionComponent(
           semantics: valuesWith.semantics,
-          routes: valuesWith.routes,
           errors: valuesWith.errors,
           stability: valuesWith.stability,
           screenshot: valuesWith.screenshot,
@@ -242,13 +231,11 @@ void main() {
         stability: stability,
         includeScreenshot: false,
         captureScreenshot: null,
-        routeStackProvider: () => const <String>[],
       );
       final Map<String, Object?> legacyWithout = valuesWithout.toMap();
       final Map<String, Object?> perceptionWithout = _harvestCoreFragment(
         buildCorePerceptionComponent(
           semantics: valuesWithout.semantics,
-          routes: valuesWithout.routes,
           errors: valuesWithout.errors,
           stability: valuesWithout.stability,
           screenshot: valuesWithout.screenshot,

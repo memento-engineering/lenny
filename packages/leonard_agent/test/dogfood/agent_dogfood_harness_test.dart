@@ -596,6 +596,64 @@ void main() {
     });
   });
 
+  group('dogfood_turn.decision.observation_summary', () {
+    test('observation_summary lists route layers and no route stack', () async {
+      final sink = _MemorySink();
+      final trace = DogfoodTraceWriter(sink, '<memory>');
+      await trace.writeHeader(goal: 'g', model: 'qwen3.6', tools: _tools);
+      final writer = debugDogfoodInterceptingTrajectoryWriterForTesting(
+        trace: trace,
+        clock: DateTime.now,
+      );
+      await writer.writeHeader(
+        const SessionHeader(
+          goal: 'g',
+          agentsMdHash: '',
+          buildIdentifier: 'test',
+          modelIdentifier: 'qwen3.6',
+          harnessVersion: 'test',
+          extensions: <ExtensionManifestRecord>[],
+          config: <String, dynamic>{},
+        ),
+      );
+      const Map<String, dynamic> layer = <String, dynamic>{
+        'node': 1,
+        'name': 'Home',
+      };
+      await writer.writeTurn(
+        const TurnRecord(
+          index: 0,
+          observation: <String, dynamic>{
+            'core': <String, dynamic>{
+              'routeStack': <String>['/home'],
+              'routeLayers': <Object>[layer],
+              'nodes': <String, dynamic>{
+                '1': <String, dynamic>{'id': 1, 'role': 'button'},
+              },
+              'errors': <Object>[],
+            },
+          },
+          stability: <String, dynamic>{},
+          proposedAction: <String, dynamic>{},
+          validation: <String, dynamic>{'ok': true},
+          executedAction: <String, dynamic>{},
+          diff: <String, dynamic>{},
+          modelMetadata: <String, dynamic>{},
+        ),
+      );
+
+      final Map<String, dynamic> turn = sink.lines
+          .map((String l) => jsonDecode(l) as Map<String, dynamic>)
+          .firstWhere((Map<String, dynamic> j) => j['type'] == 'dogfood_turn');
+      final Map<String, dynamic> summary =
+          ((turn['decision'] as Map)['observation_summary'] as Map)
+              .cast<String, dynamic>();
+      expect(summary['node_count'], 1);
+      expect(summary['route_layers'], <Object>[layer]);
+      expect(summary.keys, isNot(contains('route_stack')));
+    });
+  });
+
   group('ObservationFixture', () {
     test('missing file throws DogfoodConfigError', () async {
       await expectLater(

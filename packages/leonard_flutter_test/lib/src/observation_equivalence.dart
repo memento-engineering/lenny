@@ -7,12 +7,7 @@ void assertObservationEquivalent(
   Map<String, Object?> legacy,
   Map<String, Object?> perception,
 ) {
-  for (final field in const <String>[
-    'semantics',
-    'routes',
-    'errors',
-    'stability',
-  ]) {
+  for (final field in const <String>['semantics', 'errors', 'stability']) {
     expect(
       perception[field],
       equals(legacy[field]),

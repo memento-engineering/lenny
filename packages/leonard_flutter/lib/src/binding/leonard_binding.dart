@@ -655,8 +655,8 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     // Core fragment via the SINGLE perception path: compute the core
     // primitives, build the core Component from them, read it.
     // The reader leaves out the top Node('core') name and gives
-    // {semantics, routes, route_layers, errors, stability
-    // [, screenshot_png_b64]} in that key order.
+    // {semantics, route_layers, errors, stability[, screenshot_png_b64]} in
+    // that key order.
     // Nodes and route layers come from one walk; the snapshot is local so
     // concurrent observations never read each other's layers.
     SemanticsSnapshot snapshot = SemanticsSnapshot.empty;
@@ -672,7 +672,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     final Map<String, Object?> core = _perceptionReader.read(
       buildCorePerceptionComponent(
         semantics: coreValues.semantics,
-        routes: coreValues.routes,
         routeLayers: coreValues.routeLayers,
         errors: coreValues.errors,
         stability: coreValues.stability,
@@ -749,7 +748,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     final genesis.TreeNode core = _perceptionReader.project(
       buildCorePerceptionComponent(
         semantics: coreValues.semantics,
-        routes: coreValues.routes,
         routeLayers: coreValues.routeLayers,
         errors: coreValues.errors,
         stability: coreValues.stability,

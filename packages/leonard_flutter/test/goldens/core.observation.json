@@ -4,7 +4,6 @@
     {"id": 2, "role": "textfield", "label": "Email", "rect": [0, 60, 320, 108]},
     {"id": 3, "role": "textfield", "label": "Password", "rect": [0, 120, 320, 168]}
   ],
-  "routes": ["login"],
   "errors": [],
   "stability": {"policy": "action_relative", "reason": "idle"},
   "extensions": {}

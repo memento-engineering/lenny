@@ -49,14 +49,6 @@ class ObservationDiffer {
       (NodeChange a, NodeChange b) => a.curr.id.compareTo(b.curr.id),
     );
 
-    final List<RouteChange> routeChanges = _listEq(p.routeStack, c.routeStack)
-        ? const <RouteChange>[]
-        : <RouteChange>[
-            RouteChange(
-              previous: List<String>.from(p.routeStack),
-              current: List<String>.from(c.routeStack),
-            ),
-          ];
     final List<RouteLayerChange> routeLayerChanges =
         _listEq(p.routeLayers, c.routeLayers)
         ? const <RouteLayerChange>[]
@@ -77,7 +69,6 @@ class ObservationDiffer {
     }
 
     return CoreDiff(
-      routeChanges: routeChanges,
       routeLayerChanges: routeLayerChanges,
       nodesAdded: added,
       nodesRemoved: removed,

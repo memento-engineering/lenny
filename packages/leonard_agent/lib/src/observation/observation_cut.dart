@@ -56,8 +56,8 @@ const int kCoreBudgetBytes = 32768;
 /// JSON-encode a core observation [fragment] under [budget], degrading rather
 /// than vanishing when the encoded form is too large.
 ///
-/// `routes`, `route_layers`, `errors`, `stability`, and `screenshot_png_b64`
-/// (when present) are retained. Only `semantics` is pruned, from the tail.
+/// `route_layers`, `errors`, `stability`, and `screenshot_png_b64` (when
+/// present) are retained. Only `semantics` is pruned, from the tail.
 /// Semantics capture serializes depth-first preorder, so tail removal drops
 /// descendants before their ancestors. The one exception: the record of each
 /// route layer's scoping `node` is kept, so every layer still names a record

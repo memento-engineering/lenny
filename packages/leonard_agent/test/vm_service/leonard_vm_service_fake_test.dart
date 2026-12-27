@@ -8,7 +8,7 @@
 library;
 
 import 'package:leonard_agent/leonard_agent.dart'
-    show LeonardConfig, LeonardSession;
+    show LeonardConfig, LeonardSession, RouteLayer;
 import 'package:leonard_agent/src/session/observation_puller.dart'
     show StabilityPolicy;
 import 'package:test/test.dart';
@@ -26,11 +26,13 @@ Map<String, dynamic> _handshake({
 }) => <String, dynamic>{'protocolVersion': version, 'extensions': extensions};
 
 Map<String, dynamic> _bundle({
-  List<String> routes = const <String>['login'],
+  String layer = 'Login',
   List<Map<String, dynamic>> semantics = const <Map<String, dynamic>>[],
 }) => <String, dynamic>{
   'semantics': semantics,
-  'routes': routes,
+  'route_layers': <Map<String, dynamic>>[
+    <String, dynamic>{'node': 1, 'name': layer},
+  ],
   'errors': const <dynamic>[],
   'stability': <String, dynamic>{'policy': 'action_relative', 'reason': 'idle'},
   'extensions': const <String, dynamic>{},
@@ -55,7 +57,7 @@ void main() {
     test('observation returns {type: Observation, value: bundle}', () async {
       final fake = LeonardVmServiceFake(
         handshakeResponse: _handshake(),
-        observationBundle: _bundle(routes: <String>['/home']),
+        observationBundle: _bundle(layer: 'Home'),
       );
       final r = await fake.callServiceExtension(
         'ext.leonard.core.get_stable_observation',
@@ -64,7 +66,9 @@ void main() {
       expect(r.json!['type'], 'Observation');
       final Map<String, dynamic> value = (r.json!['value'] as Map)
           .cast<String, dynamic>();
-      expect(value['routes'], <String>['/home']);
+      expect(value['route_layers'], <Object>[
+        <String, dynamic>{'node': 1, 'name': 'Home'},
+      ]);
     });
 
     test('observation throws RPCError(-32601) when bundle is null', () async {
@@ -153,7 +157,6 @@ void main() {
         final fake = LeonardVmServiceFake(
           handshakeResponse: _handshake(),
           observationBundle: _bundle(
-            routes: <String>['login'],
             semantics: <Map<String, dynamic>>[
               <String, dynamic>{
                 'id': 1,
@@ -176,7 +179,9 @@ void main() {
           final obs = await session.pullObservation(
             policy: StabilityPolicy.actionRelative,
           );
-          expect(obs.core.routeStack, <String>['login']);
+          expect(obs.core.routeLayers, const <RouteLayer>[
+            RouteLayer(node: 1, name: 'Login'),
+          ]);
           expect(obs.core.nodes.length, 2);
           expect(obs.core.nodes.keys.toSet(), <int>{1, 2});
         } finally {

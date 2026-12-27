@@ -45,7 +45,9 @@ Map<String, dynamic> _bundleA() => <String, dynamic>{
       'rect': <int>[0, 0, 10, 10],
     },
   ],
-  'routes': <String>['/home'],
+  'route_layers': <Object>[
+    <String, dynamic>{'node': 1, 'name': 'Home'},
+  ],
   'errors': const <Object>[],
   'stability': <String, dynamic>{
     'policy': 'action_relative',
@@ -71,7 +73,9 @@ Map<String, dynamic> _bundleB() => <String, dynamic>{
       'rect': <int>[0, 20, 10, 30],
     },
   ],
-  'routes': <String>['/home', '/details'],
+  'route_layers': <Object>[
+    <String, dynamic>{'node': 2, 'name': 'Details'},
+  ],
   'errors': const <Object>[],
   'stability': <String, dynamic>{
     'policy': 'action_relative',
@@ -134,7 +138,7 @@ void main() {
         equals(<int>[1]),
       );
       expect(result.diff.core.nodesRemoved, isEmpty);
-      expect(result.diff.core.routeChanges, hasLength(1));
+      expect(result.diff.core.routeLayerChanges, hasLength(1));
       expect(call, greaterThanOrEqualTo(2)); // handshake + observation
     });
 
@@ -173,14 +177,14 @@ void main() {
       expect(result.diff.core.nodesChanged.first.curr.id, equals(1));
       expect(result.diff.core.nodesChanged.first.prev.label, equals('A'));
       expect(result.diff.core.nodesChanged.first.curr.label, equals('B'));
-      expect(result.diff.core.routeChanges, hasLength(1));
+      expect(result.diff.core.routeLayerChanges, hasLength(1));
       expect(
-        result.diff.core.routeChanges.first.previous,
-        equals(<String>['/home']),
+        result.diff.core.routeLayerChanges.first.previous,
+        equals(const <RouteLayer>[RouteLayer(node: 1, name: 'Home')]),
       );
       expect(
-        result.diff.core.routeChanges.first.current,
-        equals(<String>['/home', '/details']),
+        result.diff.core.routeLayerChanges.first.current,
+        equals(const <RouteLayer>[RouteLayer(node: 2, name: 'Details')]),
       );
     });
 

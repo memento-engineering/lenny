@@ -170,7 +170,6 @@ void main() {
       // the golden's non-extension envelope, swap in the harvested fragment.
       final Map<String, Object?> harvestedObs = <String, Object?>{
         'semantics': golden['semantics'],
-        'routes': golden['routes'],
         'errors': golden['errors'],
         'stability': golden['stability'],
         'extensions': <String, Object?>{'riverpod': perceptionFrag},

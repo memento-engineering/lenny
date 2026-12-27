@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Breaking:** `CoreFragment.routeStack`, `RouteChange` and
+  `CoreDiff.routeChanges` are removed. `routeLayers` and `routeLayerChanges`
+  take their place. A reply or a trajectory that still carries `routes`,
+  `routeStack` or `routeChanges` is read with that member passed over. The
+  dogfood trace's `observation_summary` has `route_layers` in place of
+  `route_stack`. The default prompt names route layers only.
 - **Breaking:** the agent cuts each observation to its byte budget before it is
   typed, with the same defaults as the app used: 32,768 bytes for the core,
   1,024 for an extension and 2,048 for all of a host's extensions.

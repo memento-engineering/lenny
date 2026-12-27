@@ -16,7 +16,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-core-reports-route-layers-only
   bead: lenny-kyfdc
   legacy-id: null
 ---

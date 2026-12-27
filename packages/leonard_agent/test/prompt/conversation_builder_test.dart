@@ -18,7 +18,9 @@ const ToolDescriptor _coreDone = ToolDescriptor(
 Observation _obsWithRoute(String route) =>
     Observation.fromJson(<String, dynamic>{
       'semantics': <Map<String, dynamic>>[],
-      'routes': <String>[route],
+      'route_layers': <Object>[
+        <String, dynamic>{'node': 1, 'name': route},
+      ],
       'errors': <Map<String, dynamic>>[],
       'stability': <String, dynamic>{
         'policy': 'action_relative',
@@ -156,15 +158,15 @@ void main() {
       // (route changed) so we can detect preservation post-trim.
       final ObservationDiff diff = ObservationDiffer.diff(
         Observation.empty(),
-        _obsWithRoute('/home'),
+        _obsWithRoute('Home'),
       );
       b.appendUserTurn(_obsWithScreenshot('x' * 100), diff);
       b.appendUserTurn(_obsWithScreenshot('y' * 100), _emptyDiff());
       b.trimIfOverBudget(1500);
       final UserTurn trimmed = b.snapshot().turns.whereType<UserTurn>().first;
       expect(trimmed.trimmed, isTrue);
-      // The route change in core.routeChanges survives trim.
-      expect(trimmed.diff.core.routeChanges, isNotEmpty);
+      // The change in core.routeLayerChanges survives trim.
+      expect(trimmed.diff.core.routeLayerChanges, isNotEmpty);
     });
 
     test('stops trimming once budget is met', () {
@@ -240,7 +242,7 @@ void main() {
 
     test('round-trips Observation by value through fromJson', () {
       const JsonObservationRenderer r = JsonObservationRenderer();
-      final Observation original = _obsWithRoute('/home');
+      final Observation original = _obsWithRoute('Home');
       final String rendered = r.render(original);
       final Map<String, dynamic> decoded = (jsonDecode(rendered) as Map)
           .cast<String, dynamic>();
@@ -249,14 +251,14 @@ void main() {
       // map from the renderer output's core fields.
       final Map<String, dynamic> flat = <String, dynamic>{
         'semantics': (decoded['core'] as Map)['nodes'] ?? <dynamic>[],
-        'routes': ((decoded['core'] as Map)['routeStack'] as List)
-            .cast<String>(),
+        'route_layers': (decoded['core'] as Map)['routeLayers'],
         'errors': (decoded['core'] as Map)['errors'] ?? <dynamic>[],
         'stability': decoded['stability'],
         'extensions': decoded['extensions'],
       };
       final Observation restored = Observation.fromJson(flat);
-      expect(restored.core.routeStack, equals(original.core.routeStack));
+      expect(restored.core.routeLayers, hasLength(1));
+      expect(restored.core.routeLayers, equals(original.core.routeLayers));
       expect(restored.stability, equals(original.stability));
     });
   });

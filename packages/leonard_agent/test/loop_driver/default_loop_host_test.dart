@@ -85,7 +85,9 @@ _FakeVmService _fakeVm({
                     'rect': <int>[0, 0, 100, 40],
                   },
                 ],
-                'routes': <String>['/'],
+                'route_layers': <Map<String, dynamic>>[
+                  <String, dynamic>{'node': 1, 'name': 'Home'},
+                ],
                 'errors': <Map<String, dynamic>>[],
                 'extensions': <String, dynamic>{},
                 'stability': <String, dynamic>{
@@ -348,7 +350,7 @@ void main() {
   });
 
   group('DefaultLoopHost.observe', () {
-    test('observe returns a typed Observation (one node, one route)', () async {
+    test('observe returns a typed Observation (one node, one layer)', () async {
       final vm = _fakeVm();
       final session = await _newStartedSession(vm);
       final host = DefaultLoopHost.fromSession(
@@ -360,7 +362,9 @@ void main() {
       );
 
       final Observation obs = await host.observe();
-      expect(obs.core.routeStack, equals(<String>['/']));
+      expect(obs.core.routeLayers, const <RouteLayer>[
+        RouteLayer(node: 1, name: 'Home'),
+      ]);
       expect(obs.core.nodes, hasLength(1));
       expect(obs.core.nodes[1]?.role, 'button');
       expect(obs.core.nodes[1]?.label, 'OK');

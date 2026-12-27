@@ -16,6 +16,12 @@ void main() {
     expect(kDefaultAgentsMd, contains('one concrete step'));
   });
 
+  test('kDefaultAgentsMd names route layers and no route stack', () {
+    expect(kDefaultAgentsMd, contains('routeLayers'));
+    expect(kDefaultAgentsMd, isNot(contains('routeStack')));
+    expect(kDefaultAgentsMd.toLowerCase(), isNot(contains('route stack')));
+  });
+
   test('kDefaultAgentsMdHash is non-empty and matches the content hash', () {
     expect(kDefaultAgentsMdHash, isNotEmpty);
     expect(kDefaultAgentsMdHash, equals(fnv1a32Hex(kDefaultAgentsMd)));

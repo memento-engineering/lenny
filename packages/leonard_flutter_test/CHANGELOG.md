@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `assertObservationEquivalent` no longer compares `routes`,
+  which `leonard_flutter` no longer reports.
+
 ## 0.2.0
 
 Promotes `0.2.0-rc.1` to stable.

@@ -92,7 +92,7 @@ Newest file in `packages/leonard_cli/trajectories/*.jsonl`. Read, per turn:
 - `footer.outcome` — **`done` = goal completed** (the agent called `core.done`).
   `agent_stuck` / `budget_exhausted` = did not complete.
 - `observation.core` — `nodes` (count; must be > 0 or the agent is blind — see §6),
-  `routeStack`, `errors`.
+  `routeLayers`, `errors`.
 - `observation.extensions` — per-extension fragments (router `current_route_name`/`stack`, riverpod
   `invalidatable_providers`, …).
 - `proposed_action` / `executed_action` + `result.ok` / `result.error`, and `validation.reason`.
@@ -102,8 +102,8 @@ Newest file in `packages/leonard_cli/trajectories/*.jsonl`. Read, per turn:
 
 ## 5. Pass / fail criteria
 
-**PASS** = `footer.outcome == done` AND the goal's success state is reached (e.g. `routeStack`
-shows `home`), AND every action the goal required shows `result.ok:true`.
+**PASS** = `footer.outcome == done` AND the goal's success state is reached (e.g. the router fragment's
+`current_route_name` is `home`), AND every action the goal required shows `result.ok:true`.
 
 **FAIL** = `agent_stuck` / `budget_exhausted`, or the goal-critical action returned `result.ok:false`,
 or the agent looped without progressing. Capture: the failing `executed_action` + `result.error`,
@@ -114,7 +114,7 @@ the turn's `observation.core`, and the `[model]` line. That capture is the seed 
 
 | Scenario | Goal string | Exercises | Pass signal |
 |---|---|---|---|
-| **Smoke (tap-only)** — the milestone | `Sign in to the app` | `core.tap` on a pre-filled login | `core.tap` Sign In ok → routeStack `home` → `done` |
+| **Smoke (tap-only)** — the milestone | `Sign in to the app` | `core.tap` on a pre-filled login | `core.tap` Sign In ok → router `current_route_name` `home` → `done` |
 | **Text entry** — verifies semantics / enter_text / DPR | `Log in by typing the email and password, then sign in` (use the app's valid creds) | `core.enter_text` into the `Semantics(textField:true)` wrapper nodes → tap | each `core.enter_text` `result.ok:true` (controller value set) → tap Sign In → `home` → `done` |
 | **Navigation** (blocked) | `Open Settings` | `router.navigate` / `core.tap` | **known-broken for go_router** |
 

@@ -434,7 +434,7 @@ class LoopDriver {
   Future<void> _accountExtensionStrikes(Observation curr) async {
     for (final String ns in _host.activeExtensionNamespaces()) {
       // 'core' is exempt: its health is tracked via curr.core (nodes/
-      // routeStack/errors), not curr.extensions['core'], which is always null
+      // routeLayers/errors), not curr.extensions['core'], which is always null
       // by design (CoreExtension is tools-only — it contributes no perception
       // fragment). Auto-disabling core would collapse the action-schema oneOf
       // and stall the agent.

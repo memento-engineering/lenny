@@ -29,8 +29,9 @@ Map<String, Object?> _loadGolden(String name) {
 void main() {
   group('assertObservationEquivalent', () {
     for (final String name in <String>['core', 'dio', 'riverpod', 'router']) {
-      test('$name golden is self-equivalent', () {
+      test('$name golden is self-equivalent and holds no routes member', () {
         final Map<String, Object?> golden = _loadGolden(name);
+        expect(golden.keys, isNot(contains('routes')));
         assertObservationEquivalent(golden, golden);
       });
     }
@@ -52,13 +53,15 @@ void main() {
       );
     });
 
-    test('detects different routes', () {
-      final Map<String, Object?> base = _loadGolden('core');
-      final Map<String, Object?> diverged = Map<String, Object?>.from(base)
+    test('a routes member is not compared', () {
+      final Map<String, Object?> golden = _loadGolden('core');
+      final Map<String, Object?> legacy = Map<String, Object?>.from(golden)
+        ..['routes'] = <String>['login'];
+      final Map<String, Object?> perception = Map<String, Object?>.from(golden)
         ..['routes'] = <String>['home'];
       expect(
-        () => assertObservationEquivalent(base, diverged),
-        throwsA(isA<TestFailure>()),
+        () => assertObservationEquivalent(legacy, perception),
+        returnsNormally,
       );
     });
 

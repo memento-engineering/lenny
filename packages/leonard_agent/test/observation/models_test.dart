@@ -7,7 +7,7 @@ void main() {
   group('Observation.empty', () {
     test('has zero-content prior fields', () {
       final Observation o = Observation.empty();
-      expect(o.core.routeStack, isEmpty);
+      expect(o.core.routeLayers, isEmpty);
       expect(o.core.nodes, isEmpty);
       expect(o.core.errors, isEmpty);
       expect(o.extensions, isEmpty);
@@ -242,7 +242,6 @@ void main() {
       expect(o.core.nodes.keys, equals(<int>{1, 2}));
       expect(o.core.nodes[1]!.label, equals('OK'));
       expect(o.core.nodes[1]!.rect, equals(<int>[0, 0, 100, 50]));
-      expect(o.core.routeStack, equals(<String>['/home']));
       expect(o.core.errors, hasLength(1));
       expect(o.core.errors.first.message, equals('boom'));
       expect(o.extensions.keys, equals(<String>{'router'}));
@@ -497,6 +496,66 @@ void main() {
       expect(restored.core.routeLayers, a.core.routeLayers);
       expect(restored, equals(a));
       expect(a, isNot(equals(Observation.fromJson(<String, dynamic>{}))));
+    });
+  });
+
+  group('a route stack from an older app is passed over', () {
+    test('routes in a reply', () {
+      final Map<String, dynamic> reply = <String, dynamic>{
+        'semantics': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 4,
+            'role': 'button',
+            'label': 'OK',
+            'rect': <int>[0, 0, 100, 50],
+          },
+        ],
+        'route_layers': <Object?>[
+          <String, Object?>{'node': 4, 'name': 'Home'},
+        ],
+      };
+      final Observation older = Observation.fromJson(<String, dynamic>{
+        ...reply,
+        'routes': <String>['/home'],
+      });
+      expect(older, equals(Observation.fromJson(reply)));
+      expect((older.toJson()['core'] as Map).keys, <String>[
+        'routeLayers',
+        'nodes',
+        'errors',
+      ]);
+    });
+
+    test('routeStack in a typed observation', () {
+      final Map<String, dynamic> core = <String, dynamic>{
+        'routeLayers': <Object?>[
+          <String, Object?>{'node': 4, 'name': 'Home'},
+        ],
+        'nodes': <String, dynamic>{
+          '4': <String, dynamic>{
+            'id': 4,
+            'role': 'button',
+            'label': 'OK',
+            'rect': <int>[0, 0, 100, 50],
+          },
+        },
+        'errors': <Object>[],
+      };
+      final Observation older = Observation.fromJson(<String, dynamic>{
+        'core': <String, dynamic>{
+          'routeStack': <String>['/home'],
+          ...core,
+        },
+      });
+      expect(
+        older,
+        equals(Observation.fromJson(<String, dynamic>{'core': core})),
+      );
+      expect((older.toJson()['core'] as Map).keys, <String>[
+        'routeLayers',
+        'nodes',
+        'errors',
+      ]);
     });
   });
 }

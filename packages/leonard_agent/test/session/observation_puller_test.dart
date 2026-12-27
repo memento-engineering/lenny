@@ -49,7 +49,9 @@ Map<String, dynamic> _bundle() => <String, dynamic>{
       'rect': <int>[0, 0, 10, 10],
     },
   ],
-  'routes': <String>['/home'],
+  'route_layers': <Object>[
+    <String, dynamic>{'node': 1, 'name': 'Home'},
+  ],
   'errors': const <Object>[],
   'stability': <String, dynamic>{
     'policy': 'action_relative',
@@ -112,7 +114,9 @@ void main() {
         );
         expect(fake.lastArgs, containsPair('policy', 'action-relative'));
         expect(obs.core.nodes.keys, equals(<int>{1}));
-        expect(obs.core.routeStack, equals(<String>['/home']));
+        expect(obs.core.routeLayers, const <RouteLayer>[
+          RouteLayer(node: 1, name: 'Home'),
+        ]);
         expect(
           obs.extensions['router']!.data,
           equals(<String, dynamic>{'path': '/home'}),

@@ -232,24 +232,21 @@ void main() {
   };
 
   group('MergedShape', () {
-    test('single VM call returns full merged bundle', () async {
+    test('one reply holds semantics, route_layers, errors, stability and '
+        'extensions in that order', () async {
       if (!kDebugMode) return;
       final String body = await binding.invokeServiceExtension(_ext, params());
       final Map<String, Object?> outer =
           jsonDecode(body) as Map<String, Object?>;
       expect(outer['type'], 'Observation');
       final Map<String, Object?> obs = outer['value']! as Map<String, Object?>;
-      expect(
-        obs.keys,
-        containsAll(<String>[
-          'semantics',
-          'routes',
-          'route_layers',
-          'errors',
-          'stability',
-          'extensions',
-        ]),
-      );
+      expect(obs.keys, <String>[
+        'semantics',
+        'route_layers',
+        'errors',
+        'stability',
+        'extensions',
+      ]);
       final Map<String, Object?> stability =
           obs['stability']! as Map<String, Object?>;
       expect(stability['policy'], 'action-relative');
@@ -379,8 +376,14 @@ void main() {
       expect(children, hasLength(4));
       expect(
         _propertyNames(children[0]),
-        containsAll(<String>['semantics', 'routes', 'errors', 'stability']),
+        containsAll(<String>[
+          'semantics',
+          'route_layers',
+          'errors',
+          'stability',
+        ]),
       );
+      expect(_propertyNames(children[0]), isNot(contains('routes')));
       expect(_propertyNames(children[1]), contains('extensionA'));
       expect(_propertyNames(children[2]), contains('extensionB'));
       expect(_propertyNames(children[3]), contains('payload'));
