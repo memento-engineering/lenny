@@ -64,7 +64,7 @@ excepts.
   keeps its budget in the app.
 * In `lenny#adr-0002-perception-migration` it is the clause that keeps the wire as it is:
   “VM-service contract is a firewall”.
-  A reply is no longer cut, and a request can no longer shape one.
+  A reply is no longer cut, and a request can no longer ask for a part of one.
 * In `lenny#leonard-reads-observations-from-the-genesis-tree-data-renderer` it is the clause of its D4
   “the wire stays stable”,
   for the same reason.
