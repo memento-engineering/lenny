@@ -4,7 +4,7 @@ import 'package:genesis_tree/data.dart';
 import 'package:genesis_tree/genesis_tree.dart';
 
 /// Perception-native projection of the binding-assembled core fragment
-/// (PRD §9.2): `semantics`, `routes`, `errors`, `stability`, and the
+/// (PRD §9.2): `semantics`, `route_layers`, `errors`, `stability`, and the
 /// optional `screenshot_png_b64`.
 ///
 /// Core is NOT a registered [LeonardExtension] — its fragment must sit at
@@ -24,7 +24,6 @@ class CorePerception extends StatelessComponent {
   const CorePerception({
     super.key,
     required this.semantics,
-    required this.routes,
     this.routeLayers = const <Map<String, Object?>>[],
     required this.errors,
     required this.stability,
@@ -33,10 +32,6 @@ class CorePerception extends StatelessComponent {
 
   /// `captureSemantics()` output, verbatim.
   final List<Map<String, Object>> semantics;
-
-  /// `routeStackProvider`/`bestEffortRouteStack` output, verbatim.
-  /// Deprecated on the wire in favor of [routeLayers].
-  final List<String> routes;
 
   /// The route layers on screen, top-most last, verbatim.
   final List<Map<String, Object?>> routeLayers;
@@ -55,7 +50,6 @@ class CorePerception extends StatelessComponent {
     'core',
     children: <Component>[
       JsonData('semantics', semantics),
-      JsonData('routes', routes),
       JsonData('route_layers', routeLayers),
       JsonData('errors', errors),
       JsonData('stability', stability),
@@ -67,22 +61,19 @@ class CorePerception extends StatelessComponent {
 /// Builds the core perception [Component] from already-computed primitives.
 ///
 /// The returned `Node('core', …)`'s child order is exactly the key order
-/// [CoreFragmentValues.toMap] emits (semantics, routes, route_layers, errors,
-/// stability,
-/// then the optional screenshot), so the serialized fragment is byte-identical
-/// to that map. The `screenshot_png_b64` field is OMITTED (not present as a
-/// null) when [screenshot] is null, mirroring [CoreFragmentValues.toMap] which
-/// only adds the key when a capture succeeds.
+/// [CoreFragmentValues.toMap] emits (semantics, route_layers, errors,
+/// stability, then the optional screenshot), so the serialized fragment is
+/// byte-identical to that map. The `screenshot_png_b64` field is OMITTED (not
+/// present as a null) when [screenshot] is null, mirroring
+/// [CoreFragmentValues.toMap] which only adds the key when a capture succeeds.
 Component buildCorePerceptionComponent({
   required List<Map<String, Object>> semantics,
-  required List<String> routes,
   List<Map<String, Object?>> routeLayers = const <Map<String, Object?>>[],
   required List<Map<String, Object?>> errors,
   required Map<String, Object?> stability,
   String? screenshot,
 }) => CorePerception(
   semantics: semantics,
-  routes: routes,
   routeLayers: routeLayers,
   errors: errors,
   stability: stability,

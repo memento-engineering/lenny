@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Breaking:** the core observation no longer carries `routes`, deprecated
+  since 0.4.4-dev.1. `route_layers` says which routes are on screen, and an
+  app's route names come from a navigation extension such as `leonard_router`.
+  An older `leonard_agent` reads an empty route stack from this version.
 - **Breaking:** an observation is sent whole. `coreBudgetBytes`,
   `extensionBudgets` and `errorCursor` in a `get_stable_observation` request
   are passed over. The app needs a `leonard_agent` that applies the byte budget

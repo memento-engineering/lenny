@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:leonard_flutter/src/errors/error_ring_buffer.dart';
 import 'package:leonard_flutter/src/observation/core_fragment.dart';
 import 'package:leonard_flutter/src/observation/observation_request.dart';
@@ -20,7 +21,6 @@ Future<Map<String, Object?>> _coreMap({
   required StabilityMetadata stability,
   required bool includeScreenshot,
   required Future<String?> Function()? captureScreenshot,
-  List<String> Function()? routeStackProvider,
   List<Map<String, Object?>> Function()? routeLayersProvider,
 }) async {
   final CoreFragmentValues values = await computeCoreFragmentValues(
@@ -29,7 +29,6 @@ Future<Map<String, Object?>> _coreMap({
     stability: stability,
     includeScreenshot: includeScreenshot,
     captureScreenshot: captureScreenshot,
-    routeStackProvider: routeStackProvider,
     routeLayersProvider: routeLayersProvider,
   );
   return values.toMap();
@@ -37,7 +36,8 @@ Future<Map<String, Object?>> _coreMap({
 
 void main() {
   group('computeCoreFragmentValues', () {
-    test('contains semantics, routes, errors, stability', () async {
+    test('holds semantics, route_layers, errors and stability in that '
+        'order', () async {
       final Map<String, Object?> core = await _coreMap(
         captureSemantics: () async => <Map<String, Object>>[
           <String, Object>{'id': 1, 'role': 'button'},
@@ -46,13 +46,13 @@ void main() {
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        routeStackProvider: () => <String>['/'],
       );
-      expect(
-        core.keys,
-        containsAll(<String>['semantics', 'routes', 'errors', 'stability']),
-      );
-      expect(core['routes'], <String>['/']);
+      expect(core.keys, <String>[
+        'semantics',
+        'route_layers',
+        'errors',
+        'stability',
+      ]);
       expect((core['semantics']! as List<dynamic>).single, <String, Object>{
         'id': 1,
         'role': 'button',
@@ -60,8 +60,8 @@ void main() {
       expect(core.containsKey('screenshot_png_b64'), isFalse);
     });
 
-    test('route_layers carries the provider output, after routes, read after '
-        'the semantics capture', () async {
+    test('route_layers carries the provider output, read after the semantics '
+        'capture', () async {
       final List<String> order = <String>[];
       final Map<String, Object?> core = await _coreMap(
         captureSemantics: () async {
@@ -72,7 +72,6 @@ void main() {
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        routeStackProvider: () => const <String>[],
         routeLayersProvider: () {
           order.add('layers');
           return <Map<String, Object?>>[
@@ -84,10 +83,6 @@ void main() {
       expect(core['route_layers'], <Map<String, Object?>>[
         <String, Object?>{'node': 3, 'name': 'Home'},
       ]);
-      expect(
-        core.keys.toList().indexOf('route_layers'),
-        core.keys.toList().indexOf('routes') + 1,
-      );
     });
 
     test('route_layers is empty without a provider', () async {
@@ -97,7 +92,6 @@ void main() {
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        routeStackProvider: () => const <String>[],
       );
       expect(core['route_layers'], isEmpty);
     });
@@ -113,7 +107,6 @@ void main() {
           called = true;
           return 'IGNORED';
         },
-        routeStackProvider: () => const <String>[],
       );
       expect(core.containsKey('screenshot_png_b64'), isFalse);
       expect(called, isFalse);
@@ -128,23 +121,10 @@ void main() {
           stability: _stub(),
           includeScreenshot: true,
           captureScreenshot: () async => 'b64data',
-          routeStackProvider: () => const <String>[],
         );
         expect(core['screenshot_png_b64'], 'b64data');
       },
     );
-
-    test('routes empty list when no Navigator (provider returns [])', () async {
-      final Map<String, Object?> core = await _coreMap(
-        captureSemantics: () async => const <Map<String, Object>>[],
-        readErrors: () => const <ErrorEntry>[],
-        stability: _stub(),
-        includeScreenshot: false,
-        captureScreenshot: null,
-        routeStackProvider: () => const <String>[],
-      );
-      expect(core['routes'], <String>[]);
-    });
 
     test('every ring entry is projected to JSON', () async {
       final ErrorRingBuffer ring = ErrorRingBuffer(
@@ -159,7 +139,6 @@ void main() {
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        routeStackProvider: () => const <String>[],
       );
       expect(core['errors'], <Map<String, Object?>>[
         for (final ErrorEntry e in ring.entries) e.toJson(),
@@ -172,4 +151,28 @@ void main() {
       );
     });
   });
+
+  testWidgets(
+    'bestEffortRouteStack names the top route of the root navigator',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Navigator(
+            onGenerateRoute: (RouteSettings settings) => PageRouteBuilder<void>(
+              settings: settings,
+              pageBuilder: (_, _, _) => const SizedBox(),
+            ),
+          ),
+        ),
+      );
+      expect(bestEffortRouteStack(), <String>['/']);
+
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .pushNamed<void>('/details');
+      await tester.pumpAndSettle();
+      expect(bestEffortRouteStack(), <String>['/details']);
+    },
+  );
 }
