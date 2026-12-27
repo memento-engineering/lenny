@@ -6,6 +6,7 @@ library;
 
 export 'src/contract/perception_anchor.dart';
 export 'src/contract/perception_extension.dart';
+export 'src/contract/perception_reader.dart';
 export 'src/contract/extension.dart';
 export 'src/contract/extension_context.dart';
 export 'src/contract/registry.dart' show ExtensionRegistry;

@@ -3,13 +3,14 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_flutter/src/observation/core_fragment.dart';
 import 'package:leonard_flutter/src/observation/core_perception.dart';
 import 'package:leonard_flutter/src/observation/stability_metadata.dart';
 import 'package:leonard_flutter/src/observation/observation_request.dart';
 import 'package:leonard_flutter/src/errors/error_ring_buffer.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 /// Dual-prefix golden resolver (mirrors
 /// test/harness/observation_equivalence_test.dart) so the test passes whether
@@ -30,15 +31,14 @@ Map<String, Object?> _loadGolden(String name) =>
     (jsonDecode(_goldenFile(name).readAsStringSync()) as Map)
         .cast<String, Object?>();
 
-/// Serialize the core perception fragment from a [genesis.Component] via a
-/// throwaway [genesis.PerceptionOwner], disposed in finally.
+/// Read the core perception fragment from a [genesis.Component] via a
+/// throwaway [PerceptionReader], disposed in finally.
 Map<String, Object?> _harvestCoreFragment(genesis.Component component) {
-  final genesis.PerceptionOwner owner = genesis.PerceptionOwner();
+  final PerceptionReader reader = PerceptionReader();
   try {
-    final genesis.Element root = owner.mountRoot(component);
-    return genesis.serializePerceptionFragment(root);
+    return reader.read(component);
   } finally {
-    owner.dispose();
+    reader.dispose();
   }
 }
 

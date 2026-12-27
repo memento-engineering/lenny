@@ -10,7 +10,7 @@ void main() {
   // co-installation for leonard_flutter consumers.
   const Set<String> allowedRuntimeDependencies = <String>{
     'flutter',
-    'genesis_perception',
+    'genesis_tree',
     'leonard_contract',
     'meta',
   };
