@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Breaking:** `RouteSnapshot.arguments` is now `Object?` (was
+  `Map<String, Object?>?`). It holds the top route's arguments as data, which
+  may be a scalar, an enum, a list or a map.
+  Migration: test for a map before reading it as one.
 - Needs `genesis_tree` 0.7.0-dev.2 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.

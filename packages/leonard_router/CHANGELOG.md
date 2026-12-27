@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The router shows any route argument as data. A route's `arguments` used to be
+  null unless they were a map, and one value JSON cannot hold, such as a
+  `DateTime`, left the whole router fragment out. An object is now shown by what
+  its `toJson()` returns, a set as a list, and a value that is not data as its
+  type name in angle brackets, such as `<DateTime>`.
 - Needs `genesis_tree` 0.7.0-dev.2 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.

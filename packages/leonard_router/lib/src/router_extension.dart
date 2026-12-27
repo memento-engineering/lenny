@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 import 'leonard_navigator_observer.dart';
+import 'route_arguments.dart';
 import 'router_perception.dart';
 
 class RouterExtension extends LeonardExtension with PerceptionExtension {
@@ -97,8 +98,7 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
     });
     final String? n = top?.settings.name;
     if (n == null) return null;
-    final a = top!.settings.arguments;
-    return (name: n, arguments: a is Map<String, Object?> ? a : null);
+    return (name: n, arguments: routeArgumentsAsData(top!.settings.arguments));
   }
 
   _CurrentRoute? _readRouterDelegate() {
@@ -116,8 +116,8 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
   );
 }
 
-/// The current route's name and its map arguments, as the extension reads it.
-typedef _CurrentRoute = ({String name, Map<String, Object?>? arguments});
+/// The current route's name and its arguments as data.
+typedef _CurrentRoute = ({String name, Object? arguments});
 
 const Duration _frameObservationBudget = Duration(milliseconds: 250);
 

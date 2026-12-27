@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_router/leonard_router.dart';
 import 'package:flutter/scheduler.dart';
@@ -27,6 +29,22 @@ Widget _app(GlobalKey<NavigatorState> key) => WidgetsApp(
     _ => null,
   },
 );
+
+class _PlainArgs {
+  const _PlainArgs();
+}
+
+class _JsonArgs {
+  const _JsonArgs();
+
+  Map<String, Object?> toJson() => <String, Object?>{'id': 7};
+}
+
+class _BrokenArgs {
+  const _BrokenArgs();
+
+  Map<String, Object?> toJson() => throw StateError('no data');
+}
 
 class _FakeDelegate extends RouterDelegate<Object> with ChangeNotifier {
   _FakeDelegate(this._cfg);
@@ -322,4 +340,87 @@ void main() {
       expect(p.isPerceptionIdle(), isTrue);
     },
   );
+
+  group('route arguments as data', () {
+    testWidgets('a DateTime in a map costs only itself', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      await t.pumpWidget(_app(k));
+      final p = RouterExtension(navigatorKey: k);
+
+      unawaited(
+        k.currentState!.pushNamed(
+          '/settings',
+          arguments: <String, Object?>{
+            'tab': 'profile',
+            'since': DateTime(2026),
+            'page': 3,
+          },
+        ),
+      );
+      await t.pumpAndSettle();
+
+      final f = _harvest(p);
+      expect(f['current_route_name'], '/settings');
+      expect(f['arguments'], {
+        'tab': 'profile',
+        'since': '<DateTime>',
+        'page': 3,
+      });
+    });
+
+    testWidgets('an object is shown by its toJson(), or by its type name', (
+      t,
+    ) async {
+      final k = GlobalKey<NavigatorState>();
+      await t.pumpWidget(_app(k));
+      final p = RouterExtension(navigatorKey: k);
+
+      unawaited(
+        k.currentState!.pushNamed('/settings', arguments: const _PlainArgs()),
+      );
+      await t.pumpAndSettle();
+      expect(_harvest(p)['arguments'], '<_PlainArgs>');
+
+      unawaited(
+        k.currentState!.pushNamed('/settings', arguments: const _JsonArgs()),
+      );
+      await t.pumpAndSettle();
+      expect(_harvest(p)['arguments'], {'id': 7});
+    });
+
+    testWidgets('a toJson() that throws does not fail a navigation', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      await t.pumpWidget(_app(k));
+      final p = RouterExtension(
+        navigatorKey: k,
+        navigate: (name, args) async {
+          unawaited(
+            k.currentState!.pushNamed(
+              name,
+              arguments: <String, Object?>{
+                'item': const _BrokenArgs(),
+                'tab': 'profile',
+              },
+            ),
+          );
+        },
+      );
+
+      final invocation = p.tools.single.call({'route_name': '/settings'});
+      await t.pump();
+      await t.pump();
+      final r = await invocation;
+
+      expect(r.ok, isTrue);
+      expect(r.value, {
+        'route_name': '/settings',
+        'effective_route': '/settings',
+        'effective_route_status': 'observed',
+      });
+      expect(_harvest(p)['arguments'], {
+        'item': '<_BrokenArgs>',
+        'tab': 'profile',
+      });
+    });
+  });
 }
