@@ -3,6 +3,93 @@ import 'dart:convert';
 import 'package:leonard_flutter/src/observation/budgeted_json.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// The record-by-record cut that `encodeCoreWithBudget` first shipped with,
+/// kept as the reference. It encodes the whole reply again after each record it
+/// drops.
+BudgetedJson _referenceCut(Map<String, Object?> fragment, int budget) {
+  final String raw = jsonEncode(fragment);
+  final int originalBytes = utf8.encode(raw).length;
+  if (originalBytes <= budget) {
+    return BudgetedJson(json: raw, bytes: originalBytes, truncated: false);
+  }
+
+  final Object? rawSemantics = fragment['semantics'];
+  final List<Object?> semantics = rawSemantics is List
+      ? List<Object?>.from(rawSemantics)
+      : <Object?>[];
+  final Set<Object?> layerNodes = <Object?>{
+    for (final Object? l
+        in fragment['route_layers'] as List<Object?>? ?? const <Object?>[])
+      if (l is Map) l['node'],
+  };
+  int droppedNodes = 0;
+  final Map<String, Object?> degraded = <String, Object?>{
+    ...fragment,
+    'semantics': semantics,
+    '_truncated': true,
+    'originalBytes': originalBytes,
+    'budgetBytes': budget,
+    'droppedNodes': droppedNodes,
+  };
+  String encoded = jsonEncode(degraded);
+  while (utf8.encode(encoded).length > budget) {
+    final int drop = semantics.lastIndexWhere(
+      (Object? r) => !(r is Map && layerNodes.contains(r['id'])),
+    );
+    if (drop < 0) break;
+    semantics.removeAt(drop);
+    droppedNodes++;
+    degraded['droppedNodes'] = droppedNodes;
+    encoded = jsonEncode(degraded);
+  }
+  return BudgetedJson(
+    json: encoded,
+    bytes: utf8.encode(encoded).length,
+    truncated: true,
+  );
+}
+
+/// Expects `encodeCoreWithBudget` to return what [_referenceCut] returns, and
+/// returns that.
+BudgetedJson _expectSameCut(Map<String, Object?> fragment, int budget) {
+  final BudgetedJson expected = _referenceCut(fragment, budget);
+  final BudgetedJson actual = encodeCoreWithBudget(fragment, budget);
+  expect(actual.json, expected.json, reason: 'json at budget $budget');
+  expect(actual.bytes, expected.bytes, reason: 'bytes at budget $budget');
+  expect(
+    actual.truncated,
+    expected.truncated,
+    reason: 'truncated at budget $budget',
+  );
+  return expected;
+}
+
+Map<String, Object?> _coreFragment(
+  List<Object?> records, {
+  List<Object?>? routeLayers,
+}) => <String, Object?>{
+  'semantics': records,
+  'routes': <String>['/panel'],
+  'route_layers': ?routeLayers,
+  'errors': <Object?>[],
+  'stability': <String, Object?>{'policy': 'action-relative'},
+};
+
+/// [count] records whose labels repeat [unit] a number of times that varies.
+List<Object?> _records(int count, String unit) => <Object?>[
+  for (int i = 0; i < count; i++)
+    <String, Object?>{'id': i, 'label': unit * (1 + i * 7 % 13)},
+];
+
+/// Two-, three- and four-byte characters, a quote and a newline.
+const String _multiByteLabel = 'é€😀"\n';
+
+int _encodedBytes(Map<String, Object?> fragment) =>
+    utf8.encode(jsonEncode(fragment)).length;
+
+Map<String, Object?> _decode(BudgetedJson out) =>
+    jsonDecode(out.json) as Map<String, Object?>;
+
 void main() {
   group('encodeCoreWithBudget', () {
     test('defaults the core budget to 32768 bytes', () {
@@ -117,6 +204,109 @@ void main() {
       expect(decoded['errors'], <Object?>[]);
       expect(decoded['stability'], isNotNull);
       expect(decoded['droppedNodes'], 2);
+    });
+
+    test('a cut equals the record-by-record cut for every size, label and '
+        'budget', () {
+      for (final String label in <String>['x', _multiByteLabel]) {
+        for (final int count in <int>[0, 1, 40, 400]) {
+          final Map<String, Object?> fragment = _coreFragment(
+            _records(count, label),
+          );
+          final int o = _encodedBytes(fragment);
+          final Set<String> seen = <String>{};
+          for (final int budget in <int>[
+            0,
+            1,
+            o ~/ 4,
+            o ~/ 2,
+            o * 3 ~/ 4,
+            o - 1,
+            o,
+            o + 1,
+          ]) {
+            final Map<String, Object?> decoded = _decode(
+              _expectSameCut(fragment, budget),
+            );
+            final int kept = (decoded['semantics']! as List<Object?>).length;
+            seen.add(switch (kept) {
+              0 => 'none',
+              _ when kept == count => 'all',
+              _ => 'some',
+            });
+          }
+          if (count >= 40) {
+            expect(
+              seen,
+              containsAll(<String>['none', 'some', 'all']),
+              reason: '$count records',
+            );
+          }
+        }
+      }
+    });
+
+    test('a cut equals the record-by-record cut at its exact size and one '
+        'byte below', () {
+      final Map<String, Object?> fragment = _coreFragment(
+        _records(40, _multiByteLabel),
+      );
+      final int o = _encodedBytes(fragment);
+      for (final int budget in <int>[o ~/ 4, o ~/ 2, o * 3 ~/ 4]) {
+        final int exact = _referenceCut(fragment, budget).bytes;
+        _expectSameCut(fragment, exact);
+        _expectSameCut(fragment, exact - 1);
+      }
+    });
+
+    test('a cut equals the record-by-record cut as droppedNodes gains a '
+        'digit', () {
+      final Map<String, Object?> fragment = _coreFragment(<Object?>[
+        for (int i = 0; i < 120; i++) <String, Object?>{'id': i},
+      ]);
+      final int o = _encodedBytes(fragment);
+      final Set<Object?> dropped = <Object?>{
+        for (int budget = 0; budget <= o + 1; budget++)
+          _decode(_expectSameCut(fragment, budget))['droppedNodes'],
+      };
+      expect(dropped, containsAll(<int>[9, 10, 99, 100]));
+    });
+
+    test('a layer record at the tail is kept, also over the budget', () {
+      final Map<String, Object?> fragment = _coreFragment(
+        _records(40, 'x'),
+        routeLayers: <Object?>[
+          <String, Object?>{'node': 20, 'name': 'Home'},
+          <String, Object?>{'node': 39, 'name': null},
+        ],
+      );
+      final int o = _encodedBytes(fragment);
+      for (int budget = 0; budget <= o + 1; budget++) {
+        _expectSameCut(fragment, budget);
+      }
+
+      final BudgetedJson out = encodeCoreWithBudget(fragment, 1);
+      final Map<String, Object?> decoded = _decode(out);
+      final List<Object?> keptIds = <Object?>[
+        for (final Object? r in decoded['semantics']! as List<Object?>)
+          (r! as Map<String, Object?>)['id'],
+      ];
+      expect(keptIds, <int>[20, 39]);
+      expect(decoded['droppedNodes'], 38);
+      expect(out.bytes, greaterThan(1));
+    });
+
+    test('a fragment whose semantics is no list is cut as before', () {
+      final Map<String, Object?> fragment = _coreFragment(<Object?>[]);
+      for (final Map<String, Object?> f in <Map<String, Object?>>[
+        <String, Object?>{...fragment}..remove('semantics'),
+        <String, Object?>{...fragment, 'semantics': null},
+        <String, Object?>{...fragment, 'semantics': 'none'},
+      ]) {
+        final BudgetedJson out = _expectSameCut(f, 0);
+        expect(out.truncated, isTrue);
+        expect(_decode(out)['semantics'], isEmpty);
+      }
     });
   });
 
