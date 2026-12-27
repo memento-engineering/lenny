@@ -76,3 +76,20 @@ Flutter attaches an observer to one navigator only, so an app with several navig
 observer per navigator and gives each a `label`, for example the name of its key:
 `LeonardNavigatorObserver(label: 'tabs')`. The extension lists them under `navigators` in the order
 the app passes them; the first one's route names fill `stack`.
+
+## The current route's arguments
+
+The fragment's `arguments` holds the current route's arguments as data. Null, booleans, finite
+numbers, strings, lists and maps with string keys are shown as they are. A set is shown as a list,
+an enum by its name unless it has a `toJson()`, and an object with a `toJson()` by what that
+returns.
+
+A value that is not data is shown as its type name in angle brackets, such as `<DateTime>`: an
+object with no `toJson()`, a map with a key that is not a string, a number that is not finite, an
+`Iterable` that is neither a list nor a set, and a value met again inside itself. So is a value
+whose own code throws while it is read. Only that value is replaced; what stands around it is still
+shown.
+
+The extension calls `toJson()` more than once for each observation, so keep it quick and free of
+side effects. An object that a `toJson()` returns is not asked for its own, and at most 16
+`toJson()` calls stand inside one another.
