@@ -6,6 +6,10 @@
   `extensionBudgets` and `errorCursor` in a `get_stable_observation` request
   are passed over. The app needs a `leonard_agent` that applies the byte budget
   itself, since an older one hands the whole observation to its model.
+- **To do before this section is released:** rebuild the DevTools panel in
+  `extension/devtools/build/` with `tool/build_devtools_extension.sh`, commit
+  it, and delete this entry. The panel holds its own compiled copy of the
+  agent, and one built before the change above does not cut an observation.
 - Needs `genesis_tree` 0.7.0-dev.2 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.
