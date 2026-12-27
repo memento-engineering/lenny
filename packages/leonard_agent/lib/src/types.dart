@@ -69,8 +69,9 @@ class LeonardConfig {
   final Duration sessionBudget;
   final int maxTurns;
 
-  /// Optional positive core-observation byte budget sent on every pull.
-  /// `null` delegates to the binding's default.
+  /// Optional positive byte budget the agent applies to the core of each
+  /// observation, before the observation is typed. `null` means 32,768 bytes.
+  /// The app sends the observation whole, and a raw probe stays whole.
   final int? coreBudgetBytes;
 
   /// How the session footer's `usage.estimated_cost_usd` is priced.
