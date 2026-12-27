@@ -204,7 +204,13 @@ class MultiHostSession implements SessionSurface {
     // Per-channel handshake, concurrently (one per VM-service endpoint).
     await Future.wait(<Future<void>>[
       for (final _HostChannel ch in _channels)
-        ch.client.handshake().then((HandshakeResult r) => ch.handshake = r),
+        ch.client.handshake().then((HandshakeResult r) {
+          ch.handshake = r;
+          // Each host's reply is cut with that host's own namespaces.
+          ch.puller.namespaces = <String>[
+            for (final ExtensionManifestEntry e in r.extensions) e.namespace,
+          ];
+        }),
     ]);
 
     // Collision check over MANIFEST namespaces (handshake.extensions[].

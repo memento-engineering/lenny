@@ -16,21 +16,19 @@ StabilityMetadata _stub() => const StabilityMetadata(
 /// Compute the core fragment values and project them to the legacy map.
 Future<Map<String, Object?>> _coreMap({
   required Future<List<Map<String, Object>>> Function() captureSemantics,
-  required List<ErrorEntry> Function(int? cursor) errorsSince,
+  required List<ErrorEntry> Function() readErrors,
   required StabilityMetadata stability,
   required bool includeScreenshot,
   required Future<String?> Function()? captureScreenshot,
-  required int? errorCursor,
   List<String> Function()? routeStackProvider,
   List<Map<String, Object?>> Function()? routeLayersProvider,
 }) async {
   final CoreFragmentValues values = await computeCoreFragmentValues(
     captureSemantics: captureSemantics,
-    errorsSince: errorsSince,
+    readErrors: readErrors,
     stability: stability,
     includeScreenshot: includeScreenshot,
     captureScreenshot: captureScreenshot,
-    errorCursor: errorCursor,
     routeStackProvider: routeStackProvider,
     routeLayersProvider: routeLayersProvider,
   );
@@ -44,11 +42,10 @@ void main() {
         captureSemantics: () async => <Map<String, Object>>[
           <String, Object>{'id': 1, 'role': 'button'},
         ],
-        errorsSince: (int? c) => const <ErrorEntry>[],
+        readErrors: () => const <ErrorEntry>[],
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        errorCursor: null,
         routeStackProvider: () => <String>['/'],
       );
       expect(
@@ -71,11 +68,10 @@ void main() {
           order.add('semantics');
           return const <Map<String, Object>>[];
         },
-        errorsSince: (int? c) => const <ErrorEntry>[],
+        readErrors: () => const <ErrorEntry>[],
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        errorCursor: null,
         routeStackProvider: () => const <String>[],
         routeLayersProvider: () {
           order.add('layers');
@@ -97,11 +93,10 @@ void main() {
     test('route_layers is empty without a provider', () async {
       final Map<String, Object?> core = await _coreMap(
         captureSemantics: () async => const <Map<String, Object>>[],
-        errorsSince: (int? c) => const <ErrorEntry>[],
+        readErrors: () => const <ErrorEntry>[],
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        errorCursor: null,
         routeStackProvider: () => const <String>[],
       );
       expect(core['route_layers'], isEmpty);
@@ -111,14 +106,13 @@ void main() {
       bool called = false;
       final Map<String, Object?> core = await _coreMap(
         captureSemantics: () async => const <Map<String, Object>>[],
-        errorsSince: (int? c) => const <ErrorEntry>[],
+        readErrors: () => const <ErrorEntry>[],
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: () async {
           called = true;
           return 'IGNORED';
         },
-        errorCursor: null,
         routeStackProvider: () => const <String>[],
       );
       expect(core.containsKey('screenshot_png_b64'), isFalse);
@@ -130,11 +124,10 @@ void main() {
       () async {
         final Map<String, Object?> core = await _coreMap(
           captureSemantics: () async => const <Map<String, Object>>[],
-          errorsSince: (int? c) => const <ErrorEntry>[],
+          readErrors: () => const <ErrorEntry>[],
           stability: _stub(),
           includeScreenshot: true,
           captureScreenshot: () async => 'b64data',
-          errorCursor: null,
           routeStackProvider: () => const <String>[],
         );
         expect(core['screenshot_png_b64'], 'b64data');
@@ -144,43 +137,39 @@ void main() {
     test('routes empty list when no Navigator (provider returns [])', () async {
       final Map<String, Object?> core = await _coreMap(
         captureSemantics: () async => const <Map<String, Object>>[],
-        errorsSince: (int? c) => const <ErrorEntry>[],
+        readErrors: () => const <ErrorEntry>[],
         stability: _stub(),
         includeScreenshot: false,
         captureScreenshot: null,
-        errorCursor: null,
         routeStackProvider: () => const <String>[],
       );
       expect(core['routes'], <String>[]);
     });
 
-    test(
-      'errorsSince forwards the cursor and projects entries to JSON',
-      () async {
-        int? capturedCursor;
-        final Stopwatch clock = Stopwatch()..start();
-        final ErrorRingBuffer ring = ErrorRingBuffer(
-          capacity: 4,
-          sessionClock: clock,
-        );
-        ring.add('boom', null);
-        final Map<String, Object?> core = await _coreMap(
-          captureSemantics: () async => const <Map<String, Object>>[],
-          errorsSince: (int? c) {
-            capturedCursor = c;
-            return ring.entriesSince(c ?? 0);
-          },
-          stability: _stub(),
-          includeScreenshot: false,
-          captureScreenshot: null,
-          errorCursor: 0,
-          routeStackProvider: () => const <String>[],
-        );
-        expect(capturedCursor, 0);
-        final List<dynamic> errs = core['errors']! as List<dynamic>;
-        expect(errs, hasLength(1));
-        expect((errs.first as Map<String, Object?>)['message'], 'boom');
-      },
-    );
+    test('every ring entry is projected to JSON', () async {
+      final ErrorRingBuffer ring = ErrorRingBuffer(
+        capacity: 4,
+        sessionClock: Stopwatch()..start(),
+      );
+      ring.add('boom', null);
+      ring.add('bang', null);
+      final Map<String, Object?> core = await _coreMap(
+        captureSemantics: () async => const <Map<String, Object>>[],
+        readErrors: () => ring.entries,
+        stability: _stub(),
+        includeScreenshot: false,
+        captureScreenshot: null,
+        routeStackProvider: () => const <String>[],
+      );
+      expect(core['errors'], <Map<String, Object?>>[
+        for (final ErrorEntry e in ring.entries) e.toJson(),
+      ]);
+      expect(
+        (core['errors']! as List<Map<String, Object?>>).map(
+          (Map<String, Object?> e) => e['message'],
+        ),
+        <String>['boom', 'bang'],
+      );
+    });
   });
 }

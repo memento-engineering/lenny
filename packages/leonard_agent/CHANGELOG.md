@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking:** the agent cuts each observation to its byte budget before it is
+  typed, with the same defaults as the app used: 32,768 bytes for the core,
+  1,024 for an extension and 2,048 for all of a host's extensions.
+  `LeonardConfig.coreBudgetBytes` is no longer sent to the app, and
+  `LeonardSession.captureRawProbe` returns the whole reply. An older
+  `leonard_flutter` still cuts at 32,768 bytes itself, so against one a raised
+  core budget has no effect until the app is upgraded.
 - Leave an extension out of the observation diff when its data did not change.
   Before, every extension present in two observations in a row had an entry,
   and one that is not delta-friendly repeated its whole data twice in every

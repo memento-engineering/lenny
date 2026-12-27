@@ -210,7 +210,7 @@ graph LR
     end
 
     subgraph host["The host"]
-        reg["Extension registry<br/><i>namespacing + budgets + ordering</i>"]
+        reg["Extension registry<br/><i>namespacing + ordering</i>"]
         merge_tools["Merged tool list"]
         merge_obs["Merged observation"]
         stab["Stability policy"]
@@ -243,11 +243,12 @@ So when you write `leonard_router`, you're saying:
 - "After any action runs, call my `onActionExecuted()`" → the extension can keep its
   own bookkeeping straight.
 
-The host enforces the rules around this — every extension's tools are namespaced
-(`router.*`, `riverpod.*`, `dio.*`), there are budgets so a chatty extension can't
-blow the context window, and lifecycle ordering is defined. Versioning posture:
-extension updates aren't breaking changes; trajectory records note which extension
-versions contributed so old logs stay readable.
+The host namespaces every extension's tools (`router.*`, `riverpod.*`, `dio.*`) and
+orders the lifecycle hooks. On the other side of the wire,
+the agent holds each extension to a byte budget, so a chatty one can't blow the
+context window. Versioning posture: extension updates aren't breaking changes;
+trajectory records note which extension versions contributed so old logs stay
+readable.
 
 ---
 

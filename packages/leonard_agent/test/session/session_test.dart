@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:test/test.dart';
@@ -60,6 +61,54 @@ VmServiceClient _handshakeOnlyClient({
     return _resp(<String, dynamic>{});
   });
 }
+
+/// A whole reply whose core encodes to between 100,000 and 131,072 bytes.
+Map<String, dynamic> _largeReply() {
+  final Map<String, dynamic> core = <String, dynamic>{
+    'semantics': <Map<String, dynamic>>[
+      for (int i = 0; i < 700; i++)
+        <String, dynamic>{
+          'id': i,
+          'role': 'text',
+          'label': 'record $i ${'x' * 90}',
+          'rect': <int>[0, i, 100, i + 1],
+        },
+    ],
+    'routes': <String>[],
+    'route_layers': <Object>[],
+    'errors': <Object>[],
+    'stability': <String, dynamic>{
+      'policy': 'action_relative',
+      'terminated_by': 'idle',
+      'duration_ms': 1,
+      'framework_busy': <String, dynamic>{'anyBusy': false},
+      'extensions_busy': <Object>[],
+    },
+  };
+  expect(
+    utf8.encode(jsonEncode(core)).length,
+    inInclusiveRange(100000, 131072),
+  );
+  return <String, dynamic>{
+    'type': 'Observation',
+    'value': <String, dynamic>{...core, 'extensions': <String, dynamic>{}},
+  };
+}
+
+/// A client that answers each observation with [_largeReply] and records the
+/// arguments of each observation call in [observationArgs].
+VmServiceClient _largeReplyClient([
+  List<Map<String, dynamic>?>? observationArgs,
+]) => _clientWith((method, iso, args) async {
+  if (method == 'ext.leonard.core.handshake') {
+    return _resp(<String, dynamic>{
+      'contractVersion': '2',
+      'extensions': <Map<String, dynamic>>[],
+    });
+  }
+  observationArgs?.add(args);
+  return _resp(_largeReply());
+});
 
 void main() {
   group('LeonardSession.start', () {
@@ -218,7 +267,7 @@ void main() {
         expect(observationCalls, hasLength(2));
         for (final call in observationCalls) {
           expect(call.isolateId, 'iso-test');
-          expect(call.args, containsPair('coreBudgetBytes', '131072'));
+          expect(call.args, isNot(contains('coreBudgetBytes')));
         }
 
         final invalid = LeonardSession.forTest(_handshakeOnlyClient());
@@ -228,6 +277,85 @@ void main() {
         );
       },
     );
+
+    test('a raised core budget types a large reply whole and stays off the '
+        'wire', () async {
+      final List<Map<String, dynamic>?> args = <Map<String, dynamic>?>[];
+      final raised = LeonardSession.forTest(_largeReplyClient(args));
+      await raised.start('goal', const LeonardConfig(coreBudgetBytes: 131072));
+
+      final Observation whole = await raised.observe();
+      final Observation pulled = await raised.pullObservation();
+      final ({Observation observation, ObservationDiff diff}) diffed =
+          await raised.observeWithDiff();
+
+      for (final Observation o in <Observation>[
+        whole,
+        pulled,
+        diffed.observation,
+      ]) {
+        expect(o.core.nodes, hasLength(700));
+      }
+      expect(args, hasLength(3));
+      for (final Map<String, dynamic>? a in args) {
+        expect(a, isNot(contains('coreBudgetBytes')));
+      }
+
+      // The same reply loses nodes under the default budget, so the setting is
+      // what kept them.
+      final byDefault = LeonardSession.forTest(_largeReplyClient());
+      await byDefault.start('goal', const LeonardConfig());
+      final Observation cut = await byDefault.observe();
+      expect(cut.core.nodes, isNotEmpty);
+      expect(cut.core.nodes.length, lessThan(700));
+    });
+
+    test('extensions share the budget over the namespaces of the '
+        'handshake', () async {
+      final Map<String, dynamic> fragment = <String, dynamic>{'v': 'x' * 900};
+      final session = LeonardSession.forTest(
+        _clientWith((method, iso, args) async {
+          if (method == 'ext.leonard.core.handshake') {
+            return _resp(<String, dynamic>{
+              'contractVersion': '2',
+              'extensions': <Map<String, dynamic>>[
+                for (final String ns in <String>['core', 'a', 'b', 'c'])
+                  <String, dynamic>{'namespace': ns, 'tools': <String>[]},
+              ],
+            });
+          }
+          return _resp(<String, dynamic>{
+            'type': 'Observation',
+            'value': <String, dynamic>{
+              'semantics': <Object>[],
+              'extensions': <String, dynamic>{
+                for (final String ns in <String>['a', 'b', 'c']) ns: fragment,
+              },
+            },
+          });
+        }),
+      );
+      await session.start('goal', const LeonardConfig());
+
+      final Observation observation = await session.observe();
+
+      // Four namespaces share 2,048 bytes. An extension the puller was not told
+      // of would have the 1,024-byte default, which holds this fragment whole.
+      for (final String ns in <String>['a', 'b', 'c']) {
+        final Object data = observation.extensions[ns]!.data;
+        expect(data, containsPair('_truncated', true), reason: ns);
+        expect(data, containsPair('budgetBytes', 512), reason: ns);
+      }
+    });
+
+    test('the raw probe holds a whole reply', () async {
+      final session = LeonardSession.forTest(_largeReplyClient());
+      await session.start('goal', const LeonardConfig());
+
+      final Map<String, Object?> probe = await session.captureRawProbe();
+
+      expect(probe['observation'], _largeReply());
+    });
 
     test('act delegates to the client after start', () async {
       String? lastMethod;

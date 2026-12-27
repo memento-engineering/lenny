@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:leonard_agent/src/session/observation_puller.dart';
 import 'package:test/test.dart';
@@ -65,6 +67,29 @@ Map<String, dynamic> _envelope() => <String, dynamic>{
   'type': 'Observation',
   'value': _bundle(),
 };
+
+/// The wire bundle with [semantics], [layers] and [extensions] put in.
+Map<String, dynamic> _wholeBundle({
+  required List<Map<String, dynamic>> semantics,
+  required Map<String, dynamic> extensions,
+  List<Map<String, dynamic>> layers = const <Map<String, dynamic>>[],
+}) => <String, dynamic>{
+  ..._bundle(),
+  'semantics': semantics,
+  'route_layers': layers,
+  'extensions': extensions,
+};
+
+/// 400 records of about 160 bytes each, about twice the core budget.
+List<Map<String, dynamic>> _manyRecords() => <Map<String, dynamic>>[
+  for (int i = 0; i < 400; i++)
+    <String, dynamic>{
+      'id': i,
+      'role': 'text',
+      'label': 'record $i ${'x' * 85}',
+      'rect': <int>[0, i, 100, i + 1],
+    },
+];
 
 void main() {
   group('ObservationPuller.pull', () {
@@ -176,7 +201,7 @@ void main() {
       expect(obs.extensions['tmux']?.data, <String, dynamic>{'pane': 'main'});
     });
 
-    test('sends an optional core budget as a string', () async {
+    test('never sends the core budget', () async {
       final _FakeVmService fake = _FakeVmService(
         (_, __, ___) async => _resp(_envelope()),
       );
@@ -185,10 +210,68 @@ void main() {
       );
 
       await puller.pull(coreBudgetBytes: 131072);
-      expect(fake.lastArgs, containsPair('coreBudgetBytes', '131072'));
+      expect(fake.lastArgs, isNot(contains('coreBudgetBytes')));
 
       await puller.pull();
       expect(fake.lastArgs, isNot(contains('coreBudgetBytes')));
+    });
+
+    test('cuts a whole reply to its budgets before it is typed', () async {
+      final Map<String, dynamic> small = <String, dynamic>{'n': 1};
+      final Map<String, dynamic> big = <String, dynamic>{'v': 'x' * 2000};
+      final _FakeVmService fake = _FakeVmService(
+        (_, __, ___) async => _resp(<String, dynamic>{
+          'type': 'Observation',
+          'value': _wholeBundle(
+            semantics: _manyRecords(),
+            layers: <Map<String, dynamic>>[
+              <String, dynamic>{'node': 0, 'name': 'Home'},
+              <String, dynamic>{'node': 399, 'name': 'Alert'},
+            ],
+            extensions: <String, dynamic>{'big': big, 'small': small},
+          ),
+        }),
+      );
+      final ObservationPuller puller = ObservationPuller(
+        VmServiceClient.forTest(fake, 'iso-1'),
+      )..namespaces = <String>['core', 'big', 'small'];
+
+      final Observation obs = await puller.pull();
+
+      expect(obs.core.nodes.keys, containsAll(<int>[0, 399]));
+      expect(obs.core.nodes.keys, isNot(contains(398)));
+      expect(obs.core.routeLayers, const <RouteLayer>[
+        RouteLayer(node: 0, name: 'Home'),
+        RouteLayer(node: 399, name: 'Alert'),
+      ]);
+      expect(obs.extensions['big']!.data, <String, dynamic>{
+        '_truncated': true,
+        'originalBytes': utf8.encode(jsonEncode(big)).length,
+        // Three namespaces share 2,048 bytes.
+        'budgetBytes': 682,
+      });
+      expect(obs.extensions['small']!.data, small);
+    });
+
+    test('types a reply with no semantics list whole', () async {
+      final Map<String, dynamic> fragment = <String, dynamic>{
+        'pane': 'x' * 200000,
+      };
+      final _FakeVmService fake = _FakeVmService(
+        (_, __, ___) async => _resp(<String, dynamic>{
+          'type': 'Observation',
+          'value': <String, dynamic>{
+            'extensions': <String, dynamic>{'tmux': fragment},
+          },
+        }),
+      );
+      final ObservationPuller puller = ObservationPuller(
+        VmServiceClient.forTest(fake, 'iso-1'),
+      )..namespaces = <String>['tmux'];
+
+      final Observation obs = await puller.pull();
+
+      expect(obs.extensions['tmux']!.data, fragment);
     });
 
     test('rejects an envelope-less response with isolate and keys', () async {
@@ -237,6 +320,32 @@ void main() {
         puller.pull(),
         throwsA(isA<ObservationEnvelopeError>()),
       );
+    });
+  });
+
+  group('ObservationPuller.pullRaw', () {
+    test('pullRaw returns the reply as the app sent it', () async {
+      Map<String, dynamic> reply() => <String, dynamic>{
+        'type': 'Observation',
+        'value': _wholeBundle(
+          semantics: _manyRecords(),
+          extensions: <String, dynamic>{
+            'big': <String, dynamic>{'v': 'x' * 2000},
+          },
+        ),
+      };
+      final _FakeVmService fake = _FakeVmService(
+        (_, __, ___) async => _resp(reply()),
+      );
+      final ObservationPuller puller = ObservationPuller(
+        VmServiceClient.forTest(fake, 'iso-1'),
+      )..namespaces = <String>['core', 'big'];
+
+      final Map<String, dynamic> raw = await puller.pullRaw();
+
+      expect(raw, reply());
+      expect(jsonEncode(raw), isNot(contains('_truncated')));
+      expect(fake.lastArgs, <String, dynamic>{'policy': 'action-relative'});
     });
   });
 }

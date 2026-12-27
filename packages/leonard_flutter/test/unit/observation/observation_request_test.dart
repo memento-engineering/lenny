@@ -13,37 +13,6 @@ void main() {
       expect(r.quietFrameN, 2);
       expect(r.boundedStabilityBudgetMs, 1500);
       expect(r.includeScreenshot, isFalse);
-      expect(r.coreBudgetBytes, 32768);
-      expect(r.extensionBudgets, isEmpty);
-      expect(r.errorCursor, isNull);
-    });
-  });
-
-  group('coreBudgetBytes', () {
-    test('accepts positive integer and string overrides', () {
-      expect(
-        ObservationRequest.fromJson(<String, dynamic>{
-          'coreBudgetBytes': 65536,
-        }).coreBudgetBytes,
-        65536,
-      );
-      expect(
-        ObservationRequest.fromJson(<String, dynamic>{
-          'coreBudgetBytes': '65536',
-        }).coreBudgetBytes,
-        65536,
-      );
-    });
-
-    test('falls back for non-positive and malformed overrides', () {
-      for (final Object? raw in <Object?>[0, -1, 'nope']) {
-        expect(
-          ObservationRequest.fromJson(<String, dynamic>{
-            'coreBudgetBytes': raw,
-          }).coreBudgetBytes,
-          32768,
-        );
-      }
     });
   });
 
@@ -132,23 +101,18 @@ void main() {
     });
   });
 
-  group('overrides and extensionBudgets', () {
+  group('overrides', () {
     test('explicit overrides parse and preserve', () {
       final ObservationRequest r = ObservationRequest.fromJson(
         <String, dynamic>{
           'policy': 'quiet-frame',
           'quietFrameN': 4,
           'includeScreenshot': true,
-          'extensionBudgets': <String, dynamic>{'a': 256, 'b': 512},
-          'errorCursor': 7,
         },
       );
       expect(r.policy, StabilityPolicy.quietFrame);
       expect(r.quietFrameN, 4);
       expect(r.includeScreenshot, isTrue);
-      expect(r.extensionBudgets['a'], 256);
-      expect(r.extensionBudgets['b'], 512);
-      expect(r.errorCursor, 7);
     });
 
     test('quietFrameN below 1 clamps up to 1', () {
@@ -156,20 +120,6 @@ void main() {
         <String, dynamic>{'quietFrameN': 0},
       );
       expect(r.quietFrameN, 1);
-    });
-
-    test('bad extensionBudgets entries are dropped, not propagated', () {
-      final ObservationRequest r = ObservationRequest.fromJson(
-        <String, dynamic>{
-          'extensionBudgets': <String, dynamic>{
-            'good': 100,
-            'bad': 'not-a-number',
-            'neg': -10,
-          },
-        },
-      );
-      expect(r.extensionBudgets, hasLength(1));
-      expect(r.extensionBudgets['good'], 100);
     });
   });
 
@@ -183,6 +133,28 @@ void main() {
       );
       expect(r.actionRelativeBudgetMs, 600);
       expect(r.actionRelativeSettleBudgetMs, 2000);
+    });
+
+    test('a removed parameter is passed over', () {
+      for (final MapEntry<String, String> param in <MapEntry<String, String>>[
+        const MapEntry<String, String>('coreBudgetBytes', '256'),
+        const MapEntry<String, String>('coreBudgetBytes', 'lots'),
+        const MapEntry<String, String>('extensionBudgets', '{"a":256}'),
+        const MapEntry<String, String>('extensionBudgets', 'not json'),
+        const MapEntry<String, String>('errorCursor', '7'),
+        const MapEntry<String, String>('errorCursor', 'later'),
+      ]) {
+        final String reason = '${param.key}=${param.value}';
+        final ObservationRequest r = ObservationRequest.fromVmParams(
+          <String, String>{param.key: param.value},
+        );
+        expect(r.policy, StabilityPolicy.actionRelative, reason: reason);
+        expect(r.actionRelativeBudgetMs, 800, reason: reason);
+        expect(r.actionRelativeSettleBudgetMs, 1500, reason: reason);
+        expect(r.quietFrameN, 2, reason: reason);
+        expect(r.boundedStabilityBudgetMs, 1500, reason: reason);
+        expect(r.includeScreenshot, isFalse, reason: reason);
+      }
     });
   });
 }

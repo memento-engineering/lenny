@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking:** an observation is sent whole. `coreBudgetBytes`,
+  `extensionBudgets` and `errorCursor` in a `get_stable_observation` request
+  are passed over. The app needs a `leonard_agent` that applies the byte budget
+  itself, since an older one hands the whole observation to its model.
+- **To do before this section is released:** rebuild the DevTools panel in
+  `extension/devtools/build/` with `tool/build_devtools_extension.sh`, commit
+  it, and delete this entry. The panel holds its own compiled copy of the
+  agent, and one built before the change above does not cut an observation.
 - Needs `genesis_tree` 0.7.0-dev.2 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.
@@ -15,10 +23,6 @@
   `PerceptionReader`.
 - **Breaking:** two fields of one name in a `Node` throw a `StateError`, and
   the extension's fragment is left out. The last one used to win.
-- Fix: cutting a core observation to its byte budget now takes time that grows
-  with the number of semantics records, not with its square. A screen with
-  about 2,000 records took about two seconds, on the app's own isolate, so the
-  app drew no frame meanwhile. What is kept and sent is unchanged.
 
 ## 0.4.5-dev.4
 

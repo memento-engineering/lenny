@@ -146,8 +146,9 @@ the host cannot see. Flutter frames, layout, animations, and scheduler work are
 already tracked by the host.
 
 If a tool accepts an extension-owned identifier, include that identifier in the
-perception fragment so the agent can discover it. Keep fragments bounded;
-Leonard applies per-extension byte budgets after serialization.
+perception fragment so the agent can discover it. Keep fragments bounded: the
+Flutter host sends a fragment whole, and
+the agent applies the byte budgets to the reply before the model sees it.
 
 ## Flutter imports
 
@@ -230,10 +231,12 @@ The host treats `JsonSchema.raw` as an opaque JSON Schema document. Validate
 arguments inside `LeonardTool.call`, return structured errors for expected bad
 input, and keep tool names free of dots because the registry adds the namespace.
 
-Each extension receives a bounded serialized fragment. Aggregate large state,
-omit irrelevant payloads, and expose tools for detail instead of returning an
-unbounded tree. Use `isPerceptionIdle()` when the namespace has nothing useful
-to contribute.
+The agent applies a byte budget to each extension's fragment from a Flutter
+host: 1,024 bytes, with 2,048 for all of that host's extensions together, so
+shares shrink as extensions are added. A fragment over its share is replaced by
+a mark that holds only its size. Aggregate large state, omit irrelevant
+payloads, and expose tools for detail instead of returning an unbounded tree.
+Use `isPerceptionIdle()` when the namespace has nothing useful to contribute.
 
 `onActionExecuted()` receives the fully qualified tool name after any tool
 runs. Use it to invalidate caches or stage watcher work, not to perform hidden

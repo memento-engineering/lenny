@@ -12,7 +12,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-app-sends-an-observation-whole-and-the-agent-cuts-it
   bead: null
   legacy-id: "ADR-0001"
 ---

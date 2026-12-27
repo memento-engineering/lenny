@@ -136,18 +136,17 @@ class CoreFragmentValues {
 /// the two paths are fed byte-identical inputs.
 Future<CoreFragmentValues> computeCoreFragmentValues({
   required Future<List<Map<String, Object>>> Function() captureSemantics,
-  required List<ErrorEntry> Function(int? cursor) errorsSince,
+  required List<ErrorEntry> Function() readErrors,
   required StabilityMetadata stability,
   required bool includeScreenshot,
   required Future<String?> Function()? captureScreenshot,
-  required int? errorCursor,
   List<String> Function()? routeStackProvider,
   List<Map<String, Object?>> Function()? routeLayersProvider,
 }) async {
   final List<Map<String, Object>> semantics = await captureSemantics();
   final List<Map<String, Object?>> routeLayers =
       routeLayersProvider?.call() ?? const <Map<String, Object?>>[];
-  final List<ErrorEntry> errors = errorsSince(errorCursor);
+  final List<ErrorEntry> errors = readErrors();
   final List<String> routes = (routeStackProvider ?? bestEffortRouteStack)();
   String? screenshot;
   if (includeScreenshot && captureScreenshot != null) {

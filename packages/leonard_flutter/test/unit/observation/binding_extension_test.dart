@@ -6,6 +6,7 @@ import 'package:leonard_flutter/leonard_flutter.dart';
 import 'package:leonard_flutter/src/observation/budgeted_json.dart'
     show kCoreBudgetBytes;
 import 'package:flutter/foundation.dart' hide DiagnosticsProperty;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_tree/data.dart' as genesis;
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
@@ -125,6 +126,31 @@ class _OversizedExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 }
 
+/// A screen of [count] labelled semantics records, all inside the 800 by 600
+/// test view.
+class _RecordScreen extends StatelessWidget {
+  const _RecordScreen();
+
+  static const int count = 300;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Stack(
+      children: <Widget>[
+        for (int i = 0; i < count; i++)
+          Positioned(
+            left: (i ~/ 100) * 40,
+            top: (i % 100) * 5,
+            width: 30,
+            height: 4,
+            child: Semantics(container: true, label: 'record $i ${'x' * 100}'),
+          ),
+      ],
+    ),
+  );
+}
+
 /// Every property name reachable in [node]'s subtree (top-level property
 /// names only — nested object properties keep their carrier's name).
 Set<String> _propertyNames(genesis.TreeNode node) => <String>{
@@ -233,26 +259,64 @@ void main() {
       expect(stability['extensions_busy'], isList);
     });
 
-    test('small core budget degrades without erasing metadata', () async {
+    test('a core over 32768 bytes arrives whole with every semantics '
+        'record', () async {
       if (!kDebugMode) return;
-      final String body = await binding.invokeServiceExtension(
-        _ext,
-        <String, String>{
-          'actionRelativeBudgetMs': '1',
-          'coreBudgetBytes': '256',
-        },
-      );
-      final Map<String, Object?> obs =
-          (jsonDecode(body) as Map<String, Object?>)['value']!
-              as Map<String, Object?>;
+      void mount(Widget screen) {
+        binding.attachRootWidget(binding.wrapWithDefaultView(screen));
+        binding.handleBeginFrame(Duration.zero);
+        binding.handleDrawFrame();
+      }
 
-      expect(obs['routes'], isList);
-      expect(obs['route_layers'], isList);
-      expect(obs['errors'], isList);
-      expect(obs['stability'], isMap);
-      expect(obs['_truncated'], isTrue);
-      expect(obs['budgetBytes'], 256);
-      expect(obs['droppedNodes'], isA<int>());
+      final SemanticsHandle handle = binding.ensureSemantics();
+      try {
+        mount(const _RecordScreen());
+        final String body = await binding.invokeServiceExtension(
+          _ext,
+          params(),
+        );
+        final Map<String, Object?> obs =
+            (jsonDecode(body) as Map<String, Object?>)['value']!
+                as Map<String, Object?>;
+
+        // The screen mounted, and its core is over the old budget.
+        final List<Object?> semantics = obs['semantics']! as List<Object?>;
+        expect(
+          semantics.where(
+            (Object? r) => '${(r! as Map<String, Object?>)['label']}'
+                .startsWith('record '),
+          ),
+          hasLength(_RecordScreen.count),
+        );
+        final Map<String, Object?> core = <String, Object?>{...obs}
+          ..remove('extensions');
+        expect(
+          utf8.encode(jsonEncode(core)).length,
+          greaterThan(kCoreBudgetBytes),
+        );
+
+        final Map<String, Object?> live =
+            jsonDecode(
+                  await binding.invokeServiceExtension(
+                    'ext.leonard.core.get_semantics',
+                    const <String, String>{},
+                  ),
+                )
+                as Map<String, Object?>;
+        expect(semantics, live['semantics']);
+        for (final String mark in <String>[
+          '_truncated',
+          'originalBytes',
+          'budgetBytes',
+          'droppedNodes',
+        ]) {
+          expect(obs, isNot(contains(mark)));
+        }
+      } finally {
+        // Leave a small tree to the tests that follow.
+        mount(const SizedBox.shrink());
+        handle.dispose();
+      }
     });
   });
 

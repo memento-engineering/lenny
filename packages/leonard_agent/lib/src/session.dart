@@ -129,6 +129,9 @@ class LeonardSession implements SessionSurface {
     _config = config;
     final result = await _client.handshake();
     _handshake = result;
+    _puller.namespaces = <String>[
+      for (final ExtensionManifestEntry e in result.extensions) e.namespace,
+    ];
     _started = true;
     _emit(SessionStarted(goal));
   }
@@ -152,6 +155,9 @@ class LeonardSession implements SessionSurface {
   ///
   /// Keeping diagnostics on the driver's connection avoids a second DWDS
   /// client disturbing the session that will execute the outer loop.
+  ///
+  /// The observation is whole, as the app sent it: the agent applies its byte
+  /// budgets to the observations it types, not to a probe.
   Future<Map<String, Object?>> captureRawProbe({
     StabilityPolicy policy = StabilityPolicy.actionRelative,
   }) async {
@@ -162,7 +168,6 @@ class LeonardSession implements SessionSurface {
     );
     final Map<String, dynamic> observation = await _puller.pullRaw(
       policy: policy,
-      coreBudgetBytes: _coreBudgetBytes,
     );
     return <String, Object?>{
       'isolate_id': _client.isolateId,

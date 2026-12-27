@@ -13,6 +13,7 @@ import 'package:leonard_contract/leonard_contract.dart';
 
 import '../errors.dart';
 import '../observation/models.dart';
+import '../observation/observation_cut.dart';
 import '../vm_service_client.dart';
 
 /// Service-extension method we invoke (PRD §10 step 4).
@@ -52,32 +53,41 @@ class ObservationPuller {
 
   final VmServiceClient _client;
 
+  /// The namespaces of this host's handshake, in its order. [pull] shares the
+  /// extension budget over them. Empty until the session has the handshake.
+  List<String> namespaces = const <String>[];
+
   /// Issues one `get_stable_observation` call and returns the raw response
-  /// map, undecoded. This lets diagnostic capture share an already-pinned
-  /// session connection instead of opening a second VM-service client.
+  /// map as the app sent it: undecoded and whole, with no byte budget applied.
+  /// This lets diagnostic capture share an already-pinned session connection
+  /// instead of opening a second VM-service client.
   Future<Map<String, dynamic>> pullRaw({
     StabilityPolicy policy = StabilityPolicy.actionRelative,
-    int? coreBudgetBytes,
   }) => _client.callExtension(_kExtGetStableObservation, <String, dynamic>{
     'policy': policy.wireName,
-    // developer.registerExtension supplies a Map<String, String>; the
-    // binding parses numeric request values from their string form.
-    if (coreBudgetBytes != null) 'coreBudgetBytes': '$coreBudgetBytes',
   });
 
   /// Issues a single `get_stable_observation` call and returns the typed
   /// [Observation]. Accepts the Flutter binding's core envelope and the
   /// pure-Dart host's tools-only envelope. The top-level `type` belongs to
   /// the transport and is deliberately ignored because DWDS rewrites it.
+  ///
+  /// The app sends the observation whole. The agent cuts it here, before it is
+  /// typed: the core to [coreBudgetBytes], where null means 32,768 bytes, and
+  /// each extension to its share of the extension budget over [namespaces].
   Future<Observation> pull({
     StabilityPolicy policy = StabilityPolicy.actionRelative,
     int? coreBudgetBytes,
   }) async {
-    final Map<String, dynamic> resp = await pullRaw(
-      policy: policy,
-      coreBudgetBytes: coreBudgetBytes,
-    );
-    final Object? wrapped = resp['value'];
+    final Map<String, dynamic> resp = await pullRaw(policy: policy);
+    final Object? value = resp['value'];
+    final Object? wrapped = value is Map
+        ? cutObservation(
+            value.cast<String, dynamic>(),
+            namespaces: namespaces,
+            coreBudgetBytes: coreBudgetBytes,
+          )
+        : value;
     if (wrapped is! Map ||
         (wrapped['semantics'] is! List && wrapped['extensions'] is! Map)) {
       throw ObservationEnvelopeError(

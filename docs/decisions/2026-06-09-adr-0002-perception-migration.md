@@ -14,6 +14,7 @@ register:
   obsoleted-by: null
   updated-by:
     - leonard-reads-observations-from-the-genesis-tree-data-renderer
+    - the-app-sends-an-observation-whole-and-the-agent-cuts-it
   bead: null
   legacy-id: "ADR-0002"
 ---

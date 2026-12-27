@@ -18,7 +18,8 @@ register:
   updates:
     - "adr-0002-perception-migration"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-app-sends-an-observation-whole-and-the-agent-cuts-it
   bead: "lenny-yoh91"
   legacy-id: null
 ---

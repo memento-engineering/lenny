@@ -141,7 +141,7 @@ void main() {
       ];
       Future<List<Map<String, Object>>> captureSemantics() async =>
           semanticsSeed;
-      List<ErrorEntry> errorsSince(int? cursor) => <ErrorEntry>[
+      List<ErrorEntry> readErrors() => <ErrorEntry>[
         ErrorEntry(
           seq: 1,
           message: 'boom',
@@ -167,11 +167,10 @@ void main() {
       // Same computed values feed both the legacy map and the perception path.
       final CoreFragmentValues values = await computeCoreFragmentValues(
         captureSemantics: captureSemantics,
-        errorsSince: errorsSince,
+        readErrors: readErrors,
         stability: stability,
         includeScreenshot: false,
         captureScreenshot: null,
-        errorCursor: 0,
         routeStackProvider: routeStackProvider,
         routeLayersProvider: routeLayersProvider,
       );
@@ -203,7 +202,7 @@ void main() {
       final List<Map<String, Object>> semanticsSeed = <Map<String, Object>>[];
       Future<List<Map<String, Object>>> captureSemantics() async =>
           semanticsSeed;
-      List<ErrorEntry> errorsSince(int? cursor) => const <ErrorEntry>[];
+      List<ErrorEntry> readErrors() => const <ErrorEntry>[];
       const StabilityMetadata stability = StabilityMetadata(
         policy: StabilityPolicy.actionRelative,
         terminatedBy: TerminatedBy.idle,
@@ -216,11 +215,10 @@ void main() {
       // With screenshot present.
       final CoreFragmentValues valuesWith = await computeCoreFragmentValues(
         captureSemantics: captureSemantics,
-        errorsSince: errorsSince,
+        readErrors: readErrors,
         stability: stability,
         includeScreenshot: true,
         captureScreenshot: () async => 'AAAA',
-        errorCursor: 0,
         routeStackProvider: () => const <String>[],
       );
       final Map<String, Object?> legacyWith = valuesWith.toMap();
@@ -240,11 +238,10 @@ void main() {
       // Without screenshot — the key must be ABSENT on both sides, not null.
       final CoreFragmentValues valuesWithout = await computeCoreFragmentValues(
         captureSemantics: captureSemantics,
-        errorsSince: errorsSince,
+        readErrors: readErrors,
         stability: stability,
         includeScreenshot: false,
         captureScreenshot: null,
-        errorCursor: 0,
         routeStackProvider: () => const <String>[],
       );
       final Map<String, Object?> legacyWithout = valuesWithout.toMap();

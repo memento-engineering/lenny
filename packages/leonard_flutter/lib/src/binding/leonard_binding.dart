@@ -616,6 +616,9 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// observation: core fragment + per-extension fragments under
   /// `extensions.<namespace>`.
   ///
+  /// The observation is sent whole. The agent applies the byte budgets to the
+  /// reply.
+  ///
   /// kDebugMode-gated: callers in release/profile receive a stub empty
   /// observation. The VM extension is not registered in those modes,
   /// so this surface is reachable only via tests.
@@ -661,11 +664,10 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       captureSemantics: () async =>
           (snapshot = await _semanticsCapture.captureSnapshotAsync()).nodes,
       routeLayersProvider: () => snapshot.routeLayers,
-      errorsSince: (int? cursor) => _errors.entriesSince(cursor ?? 0),
+      readErrors: () => _errors.entries,
       stability: stability,
       includeScreenshot: req.includeScreenshot,
       captureScreenshot: req.includeScreenshot ? screenshotCaptureOrNull : null,
-      errorCursor: req.errorCursor,
     );
     final Map<String, Object?> core = _perceptionReader.read(
       buildCorePerceptionComponent(
@@ -678,29 +680,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       ),
     );
 
-    // Enforce the core budget: on overrun, drop semantics from the tail while
-    // preserving routes, errors, and stability, and warn.
-    final BudgetedJson coreEnc = encodeCoreWithBudget(
-      core,
-      req.coreBudgetBytes,
-    );
-    Map<String, Object?> coreOut;
-    if (coreEnc.truncated) {
-      developer.log(
-        'core fragment truncated (${coreEnc.bytes} bytes after marker)',
-        name: 'exploration',
-      );
-      coreOut = jsonDecode(coreEnc.json) as Map<String, Object?>;
-    } else {
-      coreOut = core;
-    }
-
-    final List<String> namespaces = _extensionRegistry.namespaces;
-    final Map<String, int> budgets = distributeExtensionBudgets(
-      req.extensionBudgets,
-      namespaces,
-    );
-
     final Map<String, Object?> extensionsOut = <String, Object?>{};
 
     // SINGLE observation loop, registration order. Tools-only extensions
@@ -708,7 +687,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     // mirroring the retired observe() => null. For each PerceptionExtension:
     // prepareForObservation() (side-effect seam) runs FIRST, then the
     // idle gate (reproduces observe()==null suppression), then
-    // build → read → budget under build isolation.
+    // build → read under build isolation.
     for (final LeonardExtension extension in _extensionRegistry.extensions) {
       if (extension is! PerceptionExtension) continue;
       final PerceptionExtension pp = extension;
@@ -719,18 +698,11 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
         final Map<String, Object?> frag = _perceptionReader.read(
           pp.buildPerception(),
         );
-        final BudgetedJson enc = encodeWithBudget(frag, budgets[ns] ?? 0);
-        if (enc.truncated) {
-          developer.log(
-            'extension $ns fragment truncated '
-            '(was ${jsonDecode(enc.json)['originalBytes']} bytes, '
-            'budget ${budgets[ns]})',
-            name: 'exploration',
-          );
-          extensionsOut[ns] = jsonDecode(enc.json);
-        } else {
-          extensionsOut[ns] = frag;
-        }
+        // Encoded for its throw alone: a value the reader lets through and JSON
+        // cannot write, such as NaN, must cost this extension its fragment and
+        // not the app its whole reply.
+        jsonEncode(frag);
+        extensionsOut[ns] = frag;
       } catch (err, st) {
         developer.log(
           'extension $ns threw during observation: $err\n$st',
@@ -739,7 +711,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       }
     }
 
-    return <String, Object?>{...coreOut, 'extensions': extensionsOut};
+    return <String, Object?>{...core, 'extensions': extensionsOut};
   }
 
   /// Builds the on-demand diagnostics projection served by
@@ -769,11 +741,10 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       captureSemantics: () async =>
           (snapshot = await _semanticsCapture.captureSnapshotAsync()).nodes,
       routeLayersProvider: () => snapshot.routeLayers,
-      errorsSince: (int? cursor) => _errors.entriesSince(cursor ?? 0),
+      readErrors: () => _errors.entries,
       stability: stability,
       includeScreenshot: false,
       captureScreenshot: null,
-      errorCursor: null,
     );
     final genesis.TreeNode core = _perceptionReader.project(
       buildCorePerceptionComponent(
