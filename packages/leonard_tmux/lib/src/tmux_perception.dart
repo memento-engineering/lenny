@@ -11,8 +11,10 @@ import 'tmux_observation.dart';
 
 /// Builds the `tmux` perception fragment from a gathered [observation].
 ///
-/// Sibling node names are the tmux ids (`%0`, `$1`) / session names, which are
-/// unique per server, so the serialized map keys never collide.
+/// Session nodes are named by session name, which is unique per server. Pane
+/// nodes are named by tmux id (`%0`). tmux lists a pane once for each session
+/// that shares its window, so a repeated id becomes one node, from its last
+/// row; `pane_count` counts the rows.
 class TmuxPerception extends StatelessComponent {
   /// Projects [observation] into a measurement tree.
   const TmuxPerception(this.observation, {super.key});
@@ -22,6 +24,9 @@ class TmuxPerception extends StatelessComponent {
 
   @override
   Component build(BuildContext ctx) {
+    final panesById = <String, TmuxPaneSnapshot>{
+      for (final p in observation.panes) p.info.id: p,
+    };
     return Node(
       'tmux',
       children: <Component>[
@@ -45,7 +50,7 @@ class TmuxPerception extends StatelessComponent {
         Node(
           'panes',
           children: <Component>[
-            for (final p in observation.panes)
+            for (final p in panesById.values)
               Node(
                 p.info.id,
                 children: <Component>[
