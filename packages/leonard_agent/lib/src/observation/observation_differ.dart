@@ -2,8 +2,9 @@
 ///
 /// PRD §11.3: harness authors the diff. Extensions owning a delta-friendly
 /// shape get a structured key-level delta; opaque blobs fall back to a
-/// previous-vs-current pair. First-turn behaviour is "all-added" because
-/// the prior is `Observation.empty()`.
+/// previous-vs-current pair. An extension whose data did not change gets no
+/// entry. First-turn behaviour is "all-added" because the prior is
+/// `Observation.empty()`.
 library;
 
 import 'diff_models.dart';
@@ -97,6 +98,8 @@ class ObservationDiffer {
         out[ns] = ExtensionDiffAdded(current: curr.data);
         continue;
       }
+      // Unchanged data gets no entry, whether or not it is delta-friendly.
+      if (_jsonEq(prev.data, curr.data)) continue;
       if (curr.deltaFriendly && prev.deltaFriendly) {
         out[ns] = _structuredDiff(prev.data, curr.data);
       } else {

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Leave an extension out of the observation diff when its data did not change.
+  Before, every extension present in two observations in a row had an entry,
+  and one that is not delta-friendly repeated its whole data twice in every
+  turn's prompt. An extension that joined or left is still reported, and the
+  shape of each entry is unchanged.
+
 ## 0.3.5-dev.2
 
 - Cache the claude tier's prompt (lenny-0bcv). Anthropic requests now mark the
