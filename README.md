@@ -80,7 +80,7 @@ graph TB
 Every turn is the same shape:
 
 1. **Stabilize** — wait until the framework _and_ every extension agree the app is done reacting.
-2. **Observe** — capture one structured snapshot: semantics tree, route stack, errors, extension fragments.
+2. **Observe** — capture one structured snapshot: semantics tree, route layers, errors, extension fragments.
 3. **Decide** — a mechanical diff vs. the last turn plus the model's running summary → the model picks a tool.
 4. **Validate** — reject impossible or malformed tool calls _before_ they hit the live app, so a bad call costs a re-prompt, not a turn.
 5. **Act** — run the tool (core or extension) and append the turn to the trajectory log.

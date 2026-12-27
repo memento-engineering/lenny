@@ -154,7 +154,7 @@ sequenceDiagram
         B->>P: busyState()?
         P-->>B: still loading / idle
     end
-    B->>B: capture core fragment<br/>(semantics tree, route stack, errors, stability meta)
+    B->>B: capture core fragment<br/>(semantics tree, route layers, errors, stability meta)
     B->>P: observe()
     P-->>B: extension fragments (route stack, provider states, in-flight requests…)
     B-->>H: merged observation

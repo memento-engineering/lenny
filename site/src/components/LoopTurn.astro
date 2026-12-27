@@ -2,7 +2,7 @@
 // The perception-action loop as a zero-JS ordered step list. PRD §10.
 const steps = [
   { n: 1, actor: 'Host', title: 'Stabilize', detail: "Poll the framework's scheduler signals + every extension's busyState() until the stability policy says the frame has settled." },
-  { n: 2, actor: 'Host', title: 'Capture core fragment', detail: 'Semantics tree, route stack, errors, stability metadata.' },
+  { n: 2, actor: 'Host', title: 'Capture core fragment', detail: 'Semantics tree, route layers, errors, stability metadata.' },
   { n: 3, actor: 'Host', title: 'Capture extension fragments', detail: 'Host calls observe() on each extension and merges the fragments into one observation.' },
   { n: 4, actor: 'Harness', title: 'Diff', detail: 'Structural diff against the previous observation — extension fragments included.' },
   { n: 5, actor: 'Harness', title: 'Build the prompt', detail: 'Assemble AGENTS.md + goal + running summary + last N actions + observation + diff.', highlight: true },
