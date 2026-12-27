@@ -12,7 +12,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - leonard-reads-observations-from-the-genesis-tree-data-renderer
   bead: null
   legacy-id: "ADR-0002"
 ---
