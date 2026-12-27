@@ -2,7 +2,6 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_router/leonard_router.dart';
 
@@ -17,14 +16,13 @@ class _FakeRouterExtension extends RouterExtension {
 }
 
 Map<String, Object?> _harvest(RouteSnapshot? snapshot) {
-  final genesis.PerceptionOwner owner = genesis.PerceptionOwner();
+  final PerceptionReader reader = PerceptionReader();
   try {
-    final genesis.Element root = owner.mountRoot(
+    return reader.read(
       RouterPerception(RouteSnapshotAnchor(_FakeRouterExtension(snapshot))),
     );
-    return genesis.serializePerceptionFragment(root);
   } finally {
-    owner.dispose();
+    reader.dispose();
   }
 }
 

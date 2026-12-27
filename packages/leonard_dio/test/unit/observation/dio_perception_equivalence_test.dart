@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:leonard_dio/leonard_dio.dart';
 import 'package:leonard_flutter/contract.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
 import 'package:flutter_test/flutter_test.dart';
 
 class _HangingAdapter implements HttpClientAdapter {
@@ -43,12 +42,11 @@ Future<void> _pumpUntil(
 }
 
 Map<String, Object?> _harvestFragment(LeonardDioExtension extension) {
-  final genesis.PerceptionOwner owner = genesis.PerceptionOwner();
+  final PerceptionReader reader = PerceptionReader();
   try {
-    final genesis.Element root = owner.mountRoot(extension.buildPerception());
-    return genesis.serializePerceptionFragment(root);
+    return reader.read(extension.buildPerception());
   } finally {
-    owner.dispose();
+    reader.dispose();
   }
 }
 

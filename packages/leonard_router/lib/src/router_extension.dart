@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:leonard_flutter/contract.dart';
 import 'package:flutter/widgets.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 import 'leonard_navigator_observer.dart';
 import 'router_perception.dart';

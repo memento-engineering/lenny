@@ -1,6 +1,7 @@
 library;
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 
 import 'internals.dart';
 
@@ -18,13 +19,13 @@ import 'internals.dart';
 /// argument. The extension's `prepareForObservation()` hook performs
 /// `flushPendingAt` first (called by the binding before build), so this
 /// build reads the already-drained ring.
-class RiverpodPerception extends StatelessPerception {
+class RiverpodPerception extends StatelessComponent {
   const RiverpodPerception(this._o);
 
   final LeonardProviderObserver _o;
 
   @override
-  Component build(PerceptionContext ctx) {
+  Component build(BuildContext ctx) {
     final List<String> ids = _o.live.keys.toList(growable: false);
     final List<Map<String, Object?>> ch = _o
         .recentChanges()
@@ -33,8 +34,8 @@ class RiverpodPerception extends StatelessPerception {
     return Node(
       'riverpod',
       children: <Component>[
-        Field('invalidatable_providers', ids),
-        Field('recent_state_changes', ch),
+        JsonData('invalidatable_providers', ids),
+        JsonData('recent_state_changes', ch),
       ],
     );
   }

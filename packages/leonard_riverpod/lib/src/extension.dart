@@ -1,6 +1,6 @@
 import 'package:leonard_flutter/contract.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/genesis_tree.dart' show Component;
 
 import 'internals.dart';
 import 'riverpod_perception.dart';
