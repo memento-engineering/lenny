@@ -20,6 +20,7 @@ register:
   obsoleted-by: null
   updated-by:
     - the-app-sends-an-observation-whole-and-the-agent-cuts-it
+    - the-core-reports-route-layers-only
   bead: "lenny-yoh91"
   legacy-id: null
 ---

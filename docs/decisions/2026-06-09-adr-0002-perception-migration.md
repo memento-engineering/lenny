@@ -15,6 +15,7 @@ register:
   updated-by:
     - leonard-reads-observations-from-the-genesis-tree-data-renderer
     - the-app-sends-an-observation-whole-and-the-agent-cuts-it
+    - the-core-reports-route-layers-only
   bead: null
   legacy-id: "ADR-0002"
 ---
