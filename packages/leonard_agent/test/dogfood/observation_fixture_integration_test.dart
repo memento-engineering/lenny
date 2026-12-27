@@ -3,10 +3,10 @@
 /// Proves that when [LeonardVmServiceFake] is constructed with a scripted
 /// observation bundle, the agent-side [LeonardSession]'s observation pull
 /// returns a typed [Observation] whose contents reflect the bundle —
-/// `routes` maps to `core.routeStack`, `semantics` entries map into
+/// `route_layers` maps to `core.routeLayers`, `semantics` entries map into
 /// `core.nodes`, and the `Observation.toJson()` shape that
 /// `AgentDogfoodHarness` records on each turn carries `node_count > 0`
-/// and the fixture's route stack under `core`.
+/// and the fixture's route layers under `core`.
 ///
 /// Replaces the Flutter-dependent `BindingVmServiceFake` variant.
 /// This file no longer imports `package:leonard_flutter`,
@@ -17,7 +17,7 @@
 /// [LeonardSession] seam — the same `pullObservation` call the LoopDriver
 /// makes inside `_runTurnInner` step 1+2+3 — is the authoritative regression:
 /// it proves the fixture flows from the fake through the agent's wire decode
-/// all the way to the `core.routeStack` / `core.nodes` shape.
+/// all the way to the `core.routeLayers` / `core.nodes` shape.
 library;
 
 import 'package:leonard_agent/leonard_agent.dart';
@@ -35,7 +35,7 @@ const Map<String, dynamic> _kHandshake = <String, dynamic>{
 };
 
 /// The fixture body in the binding's wire shape (top-level
-/// `semantics`/`routes`/`errors`/`stability`/`extensions`, mirroring
+/// `semantics`/`route_layers`/`errors`/`stability`/`extensions`, mirroring
 /// what the binding spreads into the observation response). This is the
 /// shape `Observation.fromJson` consumes; [LeonardVmServiceFake]
 /// returns it verbatim under the `{type: 'Observation', value: <body>}`
@@ -61,7 +61,9 @@ const Map<String, dynamic> _kFixtureBody = <String, dynamic>{
       'rect': <int>[0, 100, 100, 140],
     },
   ],
-  'routes': <String>['login'],
+  'route_layers': <Map<String, dynamic>>[
+    <String, dynamic>{'node': 1, 'name': 'Login'},
+  ],
   'errors': <Map<String, dynamic>>[],
   'stability': <String, dynamic>{'policy': 'action_relative', 'reason': 'idle'},
   'extensions': <String, dynamic>{},
@@ -73,7 +75,7 @@ const Map<String, dynamic> _kFixtureBody = <String, dynamic>{
 
 void main() {
   test('observation pulled through session reflects fixture: '
-      'non-empty route stack and semantics nodes', () async {
+      'non-empty route layers and semantics nodes', () async {
     final LeonardVmServiceFake fake = LeonardVmServiceFake(
       handshakeResponse: _kHandshake,
       observationBundle: _kFixtureBody,
@@ -88,11 +90,11 @@ void main() {
         policy: StabilityPolicy.actionRelative,
       );
 
-      // Typed observation: the fixture's `routes` and `semantics`
+      // Typed observation: the fixture's `route_layers` and `semantics`
       // round-tripped into the agent's CoreFragment.
-      expect(curr.core.routeStack, <String>[
-        'login',
-      ], reason: 'fixture `routes` must surface as core.routeStack');
+      expect(curr.core.routeLayers, const <RouteLayer>[
+        RouteLayer(node: 1, name: 'Login'),
+      ], reason: 'fixture `route_layers` must surface as core.routeLayers');
       expect(
         curr.core.nodes.length,
         3,
@@ -110,7 +112,9 @@ void main() {
       final Map<String, dynamic> obs = curr.toJson();
       final Map<String, dynamic> core = (obs['core'] as Map)
           .cast<String, dynamic>();
-      expect(core['routeStack'], <String>['login']);
+      expect(core['routeLayers'], <Object>[
+        <String, dynamic>{'node': 1, 'name': 'Login'},
+      ]);
       // `CoreFragment.toJson` serialises nodes as a Map keyed by
       // node-id strings; `_observationSummary` counts Map entries.
       final Map<String, dynamic> nodes = (core['nodes'] as Map)

@@ -5,7 +5,6 @@
 /// ```json
 /// {
 ///   "semantics": [ {id, role, label?, state?, actions?, rect}, ... ],
-///   "routes":    [ "/some/route", ... ],          // deprecated
 ///   "route_layers": [ {node, name}, ... ],
 ///   "errors":    [ {seq, message, frames, wallClockOffsetMs}, ... ],
 ///   "stability": { policy, terminated_by, duration_ms,
@@ -15,9 +14,10 @@
 /// }
 /// ```
 ///
-/// On the harness side we re-bundle the top-level `semantics`, `routes`,
-/// `errors` keys into a [CoreFragment] so the rest of the harness can talk
-/// in `Observation { core, extensions, stability }` terms (PRD §11.1).
+/// On the harness side we re-bundle the top-level `semantics`,
+/// `route_layers`, `errors` keys into a [CoreFragment] so the rest of the
+/// harness can talk in `Observation { core, extensions, stability }` terms
+/// (PRD §11.1).
 ///
 /// All types are `@immutable`, JSON round-trippable, and value-equal.
 library;
@@ -44,12 +44,12 @@ class Observation {
   );
 
   /// Decode a wire-format observation map. Tolerant of missing keys: any
-  /// absent top-level field is treated as empty.
+  /// absent top-level field is treated as empty. The route names an older app
+  /// or trajectory carries (`routes`, `routeStack`) are passed over.
   factory Observation.fromJson(Map<String, dynamic> j) {
     final Object? rawCore = j['core'];
     final Map<dynamic, dynamic>? bundledCore = rawCore is Map ? rawCore : null;
     final Object? rawSemantics = bundledCore?['nodes'] ?? j['semantics'];
-    final Object? rawRoutes = bundledCore?['routeStack'] ?? j['routes'];
     final Object? rawLayers = bundledCore?['routeLayers'] ?? j['route_layers'];
     final Object? rawErrors = bundledCore?['errors'] ?? j['errors'];
     final Object? rawStability = j['stability'];
@@ -74,13 +74,6 @@ class Observation {
       }
     }
 
-    final List<String> routeStack = <String>[];
-    if (rawRoutes is List) {
-      for (final Object? r in rawRoutes) {
-        if (r is String) routeStack.add(r);
-      }
-    }
-
     final List<RouteLayer> routeLayers = <RouteLayer>[];
     if (rawLayers is List) {
       for (final Object? l in rawLayers) {
@@ -101,7 +94,6 @@ class Observation {
     }
 
     final CoreFragment core = CoreFragment(
-      routeStack: List<String>.unmodifiable(routeStack),
       routeLayers: List<RouteLayer>.unmodifiable(routeLayers),
       nodes: Map<int, SemanticsNode>.unmodifiable(nodes),
       errors: List<RuntimeError>.unmodifiable(errors),
@@ -130,7 +122,7 @@ class Observation {
     );
   }
 
-  /// Core fragment (semantics nodes, route stack, runtime errors).
+  /// Core fragment (route layers, semantics nodes, runtime errors).
   final CoreFragment core;
 
   /// Extension fragments keyed by namespace.
@@ -169,12 +161,10 @@ class Observation {
       Object.hash(core, jsonValueHash(extensions), stability, screenshot);
 }
 
-/// Core fragment: route layers + semantics nodes (id-keyed) + recent errors,
-/// plus the deprecated route stack.
+/// Core fragment: route layers + semantics nodes (id-keyed) + recent errors.
 @immutable
 class CoreFragment {
   const CoreFragment({
-    @Deprecated(_routeStackDeprecation) this.routeStack = const <String>[],
     this.routeLayers = const <RouteLayer>[],
     required this.nodes,
     required this.errors,
@@ -184,16 +174,6 @@ class CoreFragment {
     nodes: <int, SemanticsNode>{},
     errors: <RuntimeError>[],
   );
-
-  static const String _routeStackDeprecation =
-      'Use routeLayers: routeStack is the root navigator\'s top route name '
-      'only, empty under a dialog and blind to nested navigators. '
-      'Removed no earlier than leonard_agent 0.8.0.';
-
-  /// Best-effort Navigator 1.0 route stack (top route name first/only entry
-  /// — see `bestEffortRouteStack` on the binding side).
-  @Deprecated(_routeStackDeprecation)
-  final List<String> routeStack;
 
   /// The route layers on screen, top-most last, as accessibility services
   /// see them (the binding's `route_layers`). Each names the semantics node
@@ -213,7 +193,6 @@ class CoreFragment {
   Map<String, dynamic> toJson() {
     final List<int> sortedIds = nodes.keys.toList()..sort();
     return <String, dynamic>{
-      'routeStack': List<String>.from(routeStack),
       'routeLayers': routeLayers.map((RouteLayer l) => l.toJson()).toList(),
       'nodes': <String, dynamic>{
         for (final int id in sortedIds) id.toString(): nodes[id]!.toJson(),
@@ -225,14 +204,12 @@ class CoreFragment {
   @override
   bool operator ==(Object other) =>
       other is CoreFragment &&
-      _listEq(routeStack, other.routeStack) &&
       _listEq(routeLayers, other.routeLayers) &&
       _mapEq(nodes, other.nodes) &&
       _listEq(errors, other.errors);
 
   @override
   int get hashCode => Object.hash(
-    Object.hashAll(routeStack),
     Object.hashAll(routeLayers),
     Object.hashAllUnordered(
       nodes.entries.map(

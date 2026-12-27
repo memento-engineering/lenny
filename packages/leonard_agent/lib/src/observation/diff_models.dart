@@ -14,7 +14,8 @@ import 'models.dart';
 class ObservationDiff {
   const ObservationDiff({required this.core, required this.extensions});
 
-  /// Decodes the bundled shape emitted by [toJson].
+  /// Decodes the bundled shape emitted by [toJson]. The `routeChanges` an
+  /// older trajectory carries is passed over.
   factory ObservationDiff.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic> coreJson = Map<String, dynamic>.from(
       json['core'] as Map? ?? const <String, dynamic>{},
@@ -40,7 +41,6 @@ class ObservationDiff {
   /// a `toolResult` (no real observation change).
   factory ObservationDiff.empty() => const ObservationDiff(
     core: CoreDiff(
-      routeChanges: <RouteChange>[],
       nodesAdded: <SemanticsNode>[],
       nodesRemoved: <int>[],
       nodesChanged: <NodeChange>[],
@@ -70,17 +70,12 @@ class ObservationDiff {
 @immutable
 class CoreDiff {
   const CoreDiff({
-    required this.routeChanges,
     this.routeLayerChanges = const <RouteLayerChange>[],
     required this.nodesAdded,
     required this.nodesRemoved,
     required this.nodesChanged,
     required this.errorsAdded,
   });
-
-  /// At most one [RouteChange] (or empty when the route stack is unchanged).
-  /// Follows the deprecated `routeStack`; see [routeLayerChanges].
-  final List<RouteChange> routeChanges;
 
   /// At most one [RouteLayerChange] (or empty when the route layers are
   /// unchanged): a route was pushed or popped, a dialog or sheet opened or
@@ -99,10 +94,8 @@ class CoreDiff {
   /// Runtime errors seen in `curr` that were not in `prev`.
   final List<RuntimeError> errorsAdded;
 
-  /// `routeLayerChanges` is emitted only when non-empty, so a turn with no
-  /// layer change serializes exactly as before the field existed.
+  /// `routeLayerChanges` is written only when it holds a change.
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'routeChanges': routeChanges.map((RouteChange r) => r.toJson()).toList(),
     if (routeLayerChanges.isNotEmpty)
       'routeLayerChanges': routeLayerChanges
           .map((RouteLayerChange c) => c.toJson())
@@ -196,20 +189,6 @@ class ExtensionDiffRemoved extends ExtensionDiff {
   };
 }
 
-/// One route-stack change: previous full stack -> current full stack.
-@immutable
-class RouteChange {
-  const RouteChange({required this.previous, required this.current});
-
-  final List<String> previous;
-  final List<String> current;
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-    'previous': List<String>.from(previous),
-    'current': List<String>.from(current),
-  };
-}
-
 /// One route-layer change: previous layers -> current layers, top-most last.
 @immutable
 class RouteLayerChange {
@@ -253,10 +232,6 @@ class ChangedValue {
 }
 
 CoreDiff _coreDiffFromJson(Map<String, dynamic> json) => CoreDiff(
-  routeChanges: <RouteChange>[
-    for (final Object? value in json['routeChanges'] as List? ?? const [])
-      if (value is Map) _routeChangeFromJson(Map<String, dynamic>.from(value)),
-  ],
   routeLayerChanges: <RouteLayerChange>[
     for (final Object? value in json['routeLayerChanges'] as List? ?? const [])
       if (value is Map)
@@ -280,17 +255,6 @@ CoreDiff _coreDiffFromJson(Map<String, dynamic> json) => CoreDiff(
   errorsAdded: <RuntimeError>[
     for (final Object? value in json['errorsAdded'] as List? ?? const [])
       if (value is Map) RuntimeError.fromJson(Map<String, dynamic>.from(value)),
-  ],
-);
-
-RouteChange _routeChangeFromJson(Map<String, dynamic> json) => RouteChange(
-  previous: <String>[
-    for (final Object? value in json['previous'] as List? ?? const [])
-      if (value is String) value,
-  ],
-  current: <String>[
-    for (final Object? value in json['current'] as List? ?? const [])
-      if (value is String) value,
   ],
 );
 

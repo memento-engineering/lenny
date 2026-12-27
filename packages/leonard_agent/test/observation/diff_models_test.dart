@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 void main() {
   group('CoreDiff.toJson', () {
-    test('emits all five fields with stable shapes', () {
+    test('emits its fields with stable shapes', () {
       const SemanticsNode n = SemanticsNode(
         id: 1,
         role: 'button',
@@ -15,12 +15,6 @@ void main() {
         rect: <int>[0, 0, 1, 1],
       );
       final CoreDiff d = CoreDiff(
-        routeChanges: <RouteChange>[
-          const RouteChange(
-            previous: <String>['/a'],
-            current: <String>['/a', '/b'],
-          ),
-        ],
         nodesAdded: <SemanticsNode>[n],
         nodesRemoved: <int>[7, 9],
         nodesChanged: <NodeChange>[],
@@ -30,7 +24,6 @@ void main() {
       expect(
         j.keys,
         equals(<String>[
-          'routeChanges',
           'nodesAdded',
           'nodesRemoved',
           'nodesChanged',
@@ -38,10 +31,6 @@ void main() {
         ]),
       );
       expect(j['nodesRemoved'], equals(<int>[7, 9]));
-      expect(
-        (j['routeChanges'] as List).first['current'],
-        equals(<String>['/a', '/b']),
-      );
     });
   });
 
@@ -114,7 +103,6 @@ void main() {
       () {
         final ObservationDiff d = ObservationDiff(
           core: const CoreDiff(
-            routeChanges: <RouteChange>[],
             nodesAdded: <SemanticsNode>[],
             nodesRemoved: <int>[],
             nodesChanged: <NodeChange>[],
@@ -137,20 +125,49 @@ void main() {
     );
   });
 
-  group('RouteChange/NodeChange/ChangedValue', () {
-    test('toJson shapes are stable', () {
-      const RouteChange r = RouteChange(
-        previous: <String>['/a'],
-        current: <String>['/b'],
-      );
-      expect(
-        r.toJson(),
-        equals(<String, dynamic>{
-          'previous': <String>['/a'],
-          'current': <String>['/b'],
-        }),
-      );
+  group('ObservationDiff.fromJson', () {
+    test('a recorded diff that carries routeChanges is read with the member '
+        'passed over', () {
+      final Map<String, dynamic> kept = <String, dynamic>{
+        'routeLayerChanges': <Object>[
+          <String, Object?>{
+            'previous': <Object>[
+              <String, Object?>{'node': 4, 'name': 'Home'},
+            ],
+            'current': <Object>[
+              <String, Object?>{'node': 9, 'name': 'Details'},
+            ],
+          },
+        ],
+        'nodesAdded': <Object>[
+          <String, Object?>{
+            'id': 9,
+            'role': 'button',
+            'rect': <int>[0, 0, 1, 1],
+          },
+        ],
+        'nodesRemoved': <int>[4],
+        'nodesChanged': <Object>[],
+        'errorsAdded': <Object>[],
+      };
+      final ObservationDiff read = ObservationDiff.fromJson(<String, dynamic>{
+        'core': <String, dynamic>{
+          'routeChanges': <Object>[
+            <String, Object?>{
+              'previous': <String>['/home'],
+              'current': <String>['/details'],
+            },
+          ],
+          ...kept,
+        },
+        'extensions': <String, dynamic>{},
+      });
+      expect(read.toJson()['core'], equals(kept));
+    });
+  });
 
+  group('NodeChange/ChangedValue', () {
+    test('toJson shapes are stable', () {
       const SemanticsNode a = SemanticsNode(
         id: 1,
         role: 'button',
@@ -180,7 +197,6 @@ void main() {
     test('round-trips through ObservationDiff.fromJson', () {
       const ObservationDiff diff = ObservationDiff(
         core: CoreDiff(
-          routeChanges: <RouteChange>[],
           routeLayerChanges: <RouteLayerChange>[
             RouteLayerChange(
               previous: <RouteLayer>[RouteLayer(node: 4, name: 'Home')],

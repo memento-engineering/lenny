@@ -53,7 +53,6 @@ export 'src/observation/diff_models.dart'
         ExtensionDiffOpaque,
         ExtensionDiffRemoved,
         ExtensionDiffStructured,
-        RouteChange,
         RouteLayerChange;
 export 'src/observation/observation_differ.dart' show ObservationDiffer;
 export 'src/multi_host/multi_host_session.dart'

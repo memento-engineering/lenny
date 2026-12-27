@@ -293,7 +293,6 @@ Observation _emptyObs() => Observation.empty();
 
 Observation _obsWithEnabledTapNode() => const Observation(
   core: CoreFragment(
-    routeStack: <String>['/'],
     nodes: <int, SemanticsNode>{
       1: SemanticsNode(
         id: 1,

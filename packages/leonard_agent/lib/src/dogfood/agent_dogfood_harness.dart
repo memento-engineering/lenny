@@ -532,7 +532,7 @@ class _DogfoodInterceptingTrajectoryWriter extends TrajectoryWriter {
 /// observation (failed-turn path with an empty `_prev`).
 ///
 /// Wire shape: `Observation.toJson()` serialises `core` as a
-/// CoreFragment map with `routeStack` (camelCase `List<String>`) and
+/// CoreFragment map with `routeLayers` (a list of `{node, name}`) and
 /// `nodes` as a `Map<String, dynamic>` keyed by node-id strings — not
 /// a List. We count Map entries for node_count.
 Map<String, dynamic>? _observationSummary(TurnRecord t) {
@@ -544,14 +544,14 @@ Map<String, dynamic>? _observationSummary(TurnRecord t) {
   final int nodeCount = nodesRaw is Map
       ? nodesRaw.length
       : (nodesRaw is List ? nodesRaw.length : 0);
-  final Object? routeRaw = core?['routeStack'] ?? core?['route_stack'];
-  final List<dynamic> routeStack = routeRaw is List
-      ? List<dynamic>.from(routeRaw)
+  final Object? layersRaw = core?['routeLayers'];
+  final List<dynamic> routeLayers = layersRaw is List
+      ? List<dynamic>.from(layersRaw)
       : const <dynamic>[];
   return <String, dynamic>{
     'keys': obs.keys.toList()..sort(),
     'node_count': nodeCount,
-    'route_stack': routeStack,
+    'route_layers': routeLayers,
   };
 }
 

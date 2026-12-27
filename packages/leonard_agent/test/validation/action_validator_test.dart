@@ -25,7 +25,6 @@ SemanticsNode _node({
 Observation _obs(List<SemanticsNode> nodes) {
   return Observation(
     core: CoreFragment(
-      routeStack: const <String>['/'],
       nodes: <int, SemanticsNode>{for (final n in nodes) n.id: n},
       errors: const <RuntimeError>[],
     ),

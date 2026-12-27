@@ -41,7 +41,7 @@ const SemanticsNode _addedNode = SemanticsNode(
 
 final Observation _observation = Observation(
   core: const CoreFragment(
-    routeStack: <String>['/checkout', '/cart'],
+    routeLayers: <RouteLayer>[RouteLayer(node: 7, name: 'Checkout')],
     nodes: <int, SemanticsNode>{7: _currentNode},
     errors: <RuntimeError>[
       RuntimeError(
@@ -80,10 +80,10 @@ final Observation _observation = Observation(
 
 final ObservationDiff _diff = ObservationDiff(
   core: const CoreDiff(
-    routeChanges: <RouteChange>[
-      RouteChange(
-        previous: <String>['/cart'],
-        current: <String>['/checkout', '/cart'],
+    routeLayerChanges: <RouteLayerChange>[
+      RouteLayerChange(
+        previous: <RouteLayer>[RouteLayer(node: 3, name: 'Cart')],
+        current: <RouteLayer>[RouteLayer(node: 7, name: 'Checkout')],
       ),
     ],
     nodesAdded: <SemanticsNode>[_addedNode],

@@ -185,7 +185,9 @@ void main() {
           'type': 'Observation',
           'value': <String, dynamic>{
             'semantics': const <Object>[],
-            'routes': const <String>[],
+            'route_layers': const <Object>[
+              <String, dynamic>{'node': 1, 'name': 'Home'},
+            ],
             'errors': const <Object>[],
             'stability': <String, dynamic>{
               'policy': 'action_relative',
@@ -204,7 +206,9 @@ void main() {
       final Observation obs = await session.observe();
       expect(lastMethod, equals('ext.leonard.core.get_stable_observation'));
       expect(lastArgs, containsPair('policy', 'action-relative'));
-      expect(obs.core.routeStack, isEmpty);
+      expect(obs.core.routeLayers, const <RouteLayer>[
+        RouteLayer(node: 1, name: 'Home'),
+      ]);
       expect(obs.stability.terminatedBy, equals('idle'));
     });
 

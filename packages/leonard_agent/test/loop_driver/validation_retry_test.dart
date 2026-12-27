@@ -69,7 +69,6 @@ ToolDescriptor _coreWait() => const ToolDescriptor(
 
 Observation _observationWithRow(String label) => Observation(
   core: CoreFragment(
-    routeStack: const <String>['/'],
     nodes: <int, SemanticsNode>{
       1: SemanticsNode(
         id: 1,

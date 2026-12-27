@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 
 Observation _flutterObs() => Observation(
   core: CoreFragment(
-    routeStack: const <String>['/home'],
+    routeLayers: const <RouteLayer>[RouteLayer(node: 1, name: 'Home')],
     nodes: <int, SemanticsNode>{
       1: const SemanticsNode(
         id: 1,
@@ -193,11 +193,11 @@ void main() {
 
       // The native extension delta is reported (extensions is keyed by ns).
       expect(diff.extensions.containsKey('native'), isTrue);
-      // core is unchanged (no node or route changes).
+      // core is unchanged (no node or route-layer changes).
       expect(diff.core.nodesAdded, isEmpty);
       expect(diff.core.nodesRemoved, isEmpty);
       expect(diff.core.nodesChanged, isEmpty);
-      expect(diff.core.routeChanges, isEmpty);
+      expect(diff.core.routeLayerChanges, isEmpty);
     });
   });
 }

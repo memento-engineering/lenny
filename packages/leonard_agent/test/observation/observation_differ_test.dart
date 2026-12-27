@@ -17,7 +17,6 @@ SemanticsNode _node(int id, {String role = 'button', String label = ''}) =>
 
 Observation _obs({
   Map<int, SemanticsNode> nodes = const <int, SemanticsNode>{},
-  List<String> routes = const <String>[],
   List<RouteLayer> layers = const <RouteLayer>[],
   List<RuntimeError> errors = const <RuntimeError>[],
   Map<String, ExtensionFragment> extensions =
@@ -25,7 +24,6 @@ Observation _obs({
 }) {
   return Observation(
     core: CoreFragment(
-      routeStack: List<String>.unmodifiable(routes),
       routeLayers: List<RouteLayer>.unmodifiable(layers),
       nodes: Map<int, SemanticsNode>.unmodifiable(nodes),
       errors: List<RuntimeError>.unmodifiable(errors),
@@ -50,7 +48,7 @@ Observation _bigObs() => _obs(
     1: _node(1, label: 'A'),
     2: _node(2, label: 'B'),
   },
-  routes: <String>['/home'],
+  layers: const <RouteLayer>[RouteLayer(node: 1, name: 'Home')],
   extensions: <String, ExtensionFragment>{
     'router': _frag('router', <String, dynamic>{
       'path': '/home',
@@ -64,7 +62,7 @@ Observation _bigObs2() => _obs(
     1: _node(1, label: 'A2'), // changed
     3: _node(3, label: 'C'), // added
   },
-  routes: <String>['/home', '/details'],
+  layers: const <RouteLayer>[RouteLayer(node: 3, name: 'Details')],
   extensions: <String, ExtensionFragment>{
     'router': _frag('router', <String, dynamic>{
       'path': '/details',
@@ -112,20 +110,23 @@ void main() {
     expect(d.core.nodesChanged.first.curr.label, equals('b'));
   });
 
-  test('route change emits one RouteChange', () {
-    final Observation prev = _obs(routes: <String>['/a']);
-    final Observation curr = _obs(routes: <String>['/a', '/b']);
-    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
-    expect(d.core.routeChanges, hasLength(1));
-    expect(d.core.routeChanges.first.previous, equals(<String>['/a']));
-    expect(d.core.routeChanges.first.current, equals(<String>['/a', '/b']));
-  });
-
-  test('unchanged route stack emits no RouteChange', () {
-    final Observation prev = _obs(routes: <String>['/a']);
-    final Observation curr = _obs(routes: <String>['/a']);
-    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
-    expect(d.core.routeChanges, isEmpty);
+  test('a changed top layer is a route-layer change and no routeChanges '
+      'member', () {
+    const RouteLayer home = RouteLayer(node: 4, name: 'Home');
+    const RouteLayer details = RouteLayer(node: 9, name: 'Details');
+    final ObservationDiff d = ObservationDiffer.diff(
+      _obs(layers: const <RouteLayer>[home]),
+      _obs(layers: const <RouteLayer>[details]),
+    );
+    final Map<String, dynamic> core =
+        jsonDecode(jsonEncode(d.toJson()))['core'] as Map<String, dynamic>;
+    expect(core['routeLayerChanges'], <Object>[
+      <String, Object?>{
+        'previous': <Object>[home.toJson()],
+        'current': <Object>[details.toJson()],
+      },
+    ]);
+    expect(core.keys, isNot(contains('routeChanges')));
   });
 
   test('a dialog opening emits one RouteLayerChange (lenny-kyfdc)', () {
