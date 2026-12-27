@@ -1,4 +1,3 @@
-import 'package:genesis_perception/genesis_perception.dart';
 import 'package:genesis_tmux/genesis_tmux.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_tmux/leonard_tmux.dart';
@@ -30,11 +29,12 @@ FakeTmuxExecutor _populatedFake() => FakeTmuxExecutor()
   };
 
 Map<String, Object?> _fragment(TmuxExtension ext) {
-  final owner = PerceptionOwner();
-  final root = owner.mountRoot(ext.buildPerception());
-  final data = serializePerceptionFragment(root);
-  owner.unmountRoot();
-  return data;
+  final reader = PerceptionReader();
+  try {
+    return reader.read(ext.buildPerception());
+  } finally {
+    reader.dispose();
+  }
 }
 
 void main() {

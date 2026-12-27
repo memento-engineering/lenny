@@ -2,7 +2,7 @@ name: leonard_tmux
 description: >-
   A pure-Dart, process-backed Leonard contract extension: a stateful,
   self-watching tmux extension that projects sessions/panes/output into a
-  genesis_tree tree and exposes send_keys / new_session tools.
+  genesis_tree data tree and exposes send_keys / new_session tools.
 version: 0.3.0
 repository: https://github.com/memento-engineering/lenny
 resolution: workspace
@@ -11,8 +11,8 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
-  genesis_tree: ^0.7.0-dev.1
   genesis_tmux: ^0.1.0
+  genesis_tree: ^0.7.0-dev.1
   leonard_contract: ^0.3.0
   meta: ^1.16.0
 

@@ -9,7 +9,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:genesis_perception/genesis_perception.dart';
 import 'package:genesis_tmux/genesis_tmux.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_tmux/leonard_tmux.dart';
@@ -72,9 +71,11 @@ bool _tmuxPresent() {
 }
 
 void _printFragment(TmuxExtension ext) {
-  final owner = PerceptionOwner();
-  final Element root = owner.mountRoot(ext.buildPerception());
-  final data = serializePerceptionFragment(root);
-  owner.unmountRoot();
-  stdout.writeln(const JsonEncoder.withIndent('  ').convert(data));
+  final reader = PerceptionReader();
+  try {
+    final data = reader.read(ext.buildPerception());
+    stdout.writeln(const JsonEncoder.withIndent('  ').convert(data));
+  } finally {
+    reader.dispose();
+  }
 }

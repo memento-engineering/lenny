@@ -3,7 +3,7 @@
 /// [TmuxExtension] is a stateful, self-watching `LeonardExtension` (the same
 /// shape as the Flutter reference extensions): it subscribes to a genesis_tmux
 /// observation source and keeps a live snapshot current, projecting it into a
-/// genesis_perception tree that the host serializes into the `tmux`
+/// genesis_tree data tree that the host serializes into the `tmux`
 /// observation fragment, and exposes `send_keys` / `new_session` tools. Unlike
 /// the Flutter extensions it observes an external process rather than the host
 /// app — so it is pure Dart and uses no Flutter. Host it over the VM service

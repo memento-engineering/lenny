@@ -1,10 +1,11 @@
 /// The perception-native projection: a [TmuxObservation] expressed as a
-/// genesis_perception `Node`/`Field` tree, exactly as the Flutter reference
+/// genesis_tree `Node`/`Field` tree, exactly as the Flutter reference
 /// extensions (router, dio) project their subsystems — only here the subject
 /// is an external tmux server rather than the host app.
 library;
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 
 import 'tmux_observation.dart';
 
@@ -12,7 +13,7 @@ import 'tmux_observation.dart';
 ///
 /// Sibling node names are the tmux ids (`%0`, `$1`) / session names, which are
 /// unique per server, so the serialized map keys never collide.
-class TmuxPerception extends StatelessPerception {
+class TmuxPerception extends StatelessComponent {
   /// Projects [observation] into a measurement tree.
   const TmuxPerception(this.observation, {super.key});
 
@@ -20,7 +21,7 @@ class TmuxPerception extends StatelessPerception {
   final TmuxObservation observation;
 
   @override
-  Component build(PerceptionContext ctx) {
+  Component build(BuildContext ctx) {
     return Node(
       'tmux',
       children: <Component>[
