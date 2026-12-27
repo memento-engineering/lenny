@@ -12,8 +12,8 @@ import 'internals.dart';
 /// `DioPerception`.
 ///
 /// Note: this emits the FULL tree (no in-fragment truncation, no `truncated`
-/// key). The binding's downstream `encodeWithBudget` is the single
-/// truncation authority.
+/// key), and the host sends the fragment whole.
+/// The agent cuts what is over budget.
 ///
 /// It does NOT flush the observer ring: `buildPerception()` takes no turn
 /// argument. The extension's `prepareForObservation()` hook performs

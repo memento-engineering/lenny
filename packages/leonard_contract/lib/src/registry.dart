@@ -52,9 +52,8 @@ class ExtensionRegistry {
 
   /// Extension namespaces in registration order (post de-duplication).
   ///
-  /// Read by the stable-observation primitive to map per-extension
-  /// observation fragments back to their owning extension and to enforce
-  /// per-extension budget overrides.
+  /// The handshake lists the same names in the same order, and over that list
+  /// the agent shares its extension budget.
   List<String> get namespaces => List<String>.unmodifiable(<String>[
     for (final _Entry e in _entries) e.plugin.namespace,
   ]);

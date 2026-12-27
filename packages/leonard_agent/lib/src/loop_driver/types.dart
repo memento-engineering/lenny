@@ -24,7 +24,7 @@ enum HarnessError {
   connectionLost,
 
   /// `get_stable_observation` returned a payload that is not an
-  /// observation envelope (e.g. leonard_flutter's truncation marker).
+  /// observation envelope (e.g. a reply that carries no value).
   /// Distinct from [connectionLost]: the transport is healthy, the
   /// CONTRACT is not.
   observationEnvelopeRejected,

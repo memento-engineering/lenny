@@ -182,8 +182,8 @@ class CliArgs {
   /// LeonardConfig default (15 min).
   final Duration? wallClockBudget;
 
-  /// Positive core-observation byte budget forwarded on every pull.
-  /// `null` uses the binding default.
+  /// Positive byte budget the agent applies to the core of each observation.
+  /// `null` means 32,768 bytes.
   final int? coreBudgetBytes;
 
   /// Path to write raw handshake and observation JSON after session start.
@@ -363,7 +363,8 @@ ArgParser buildParser() => ArgParser()
   )
   ..addOption(
     'core-budget-bytes',
-    help: 'Positive core-observation byte budget sent on every pull.',
+    help:
+        'Positive byte budget the agent applies to the core of each observation (default: 32768).',
   )
   ..addOption(
     'probe-artifact',

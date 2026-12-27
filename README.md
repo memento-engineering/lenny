@@ -179,7 +179,8 @@ live.
 An extension is a small Dart class that lives in _your_ app's `pubspec.yaml`, not in the
 harness. It can declare tools, contribute an observation fragment in its library's own
 native shape, and gate the stability check. The host namespaces every extension's tools
-(`router.*`, `riverpod.*`, `dio.*`), budgets their output, and orders their hooks.
+(`router.*`, `riverpod.*`, `dio.*`) and orders their hooks, and
+the agent budgets their output.
 
 See the [extension authoring guide](docs/extension_authoring_guide.md), and the three
 reference extensions above for working examples.

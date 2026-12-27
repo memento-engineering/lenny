@@ -42,6 +42,23 @@ void main() {
       expect(out, contains('--golden-max-diff-ratio'));
     });
 
+    test('the core budget help names the agent', () async {
+      final ProcessResult r = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['run', entrypoint, '--help'],
+        workingDirectory: packageRoot,
+      );
+      expect(r.exitCode, 0, reason: 'stderr: ${r.stderr}');
+      // The help wraps, so each run of white space counts as one space.
+      final String help = (r.stdout as String).replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        help,
+        contains(
+          'byte budget the agent applies to the core of each observation',
+        ),
+      );
+    });
+
     test('README documents the image-golden workflow', () {
       final String readme = File(
         p.join(packageRoot, 'README.md'),
