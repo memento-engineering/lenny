@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** observation trees are built from `genesis_tree` and its data
+  renderer; `genesis_perception` is retired and no longer a dependency.
+  Migration for an extension author: extend `StatelessComponent` and take a
+  `BuildContext` in place of `StatelessPerception` and `PerceptionContext`;
+  import `Node` and `Field` from `package:genesis_tree/data.dart`; put a list
+  or a map in a `JsonData`, because a `Field` now takes only a scalar; and read
+  a component with `PerceptionReader` in place of mounting and serializing it
+  by hand.
+- An enum in a route's `arguments` is sent by its name. It could not be encoded
+  before, and the router fragment was left out.
+
 ## 0.6.0-dev.1
 
 - **Breaking (fragment):** the router fragment's `stack` comes only from an

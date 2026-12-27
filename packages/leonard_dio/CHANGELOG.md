@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** observation trees are built from `genesis_tree` and its data
+  renderer; `genesis_perception` is retired and no longer a dependency.
+  Migration for an extension author: extend `StatelessComponent` and take a
+  `BuildContext` in place of `StatelessPerception` and `PerceptionContext`;
+  import `Node` and `Field` from `package:genesis_tree/data.dart`; put a list
+  or a map in a `JsonData`, because a `Field` now takes only a scalar; and read
+  a component with `PerceptionReader` in place of mounting and serializing it
+  by hand.
+
 ## 0.4.1
 
 Stable promotion of `0.4.1-dev.1`: the same content, published on the stable rung on Nico's promotion call (2026-10-15), after the Android (Pixel 7a), iOS 26.5 simulator and macOS live suites passed. The prerelease entries below carry the full list.
