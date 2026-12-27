@@ -92,7 +92,7 @@ void main() {
     expect(f, <String, Object?>{
       'current_route_name': '/a',
       'stack': <String>['/', '/a'],
-      'arguments': null,
+      'arguments': '<_ItemArgs>',
       'navigators': <Object?>[
         <String, Object?>{
           'label': null,
@@ -122,7 +122,7 @@ void main() {
 
     expect(_harvest(p), <String, Object?>{
       'current_route_name': '/a',
-      'arguments': null,
+      'arguments': '<_ItemArgs>',
     });
   });
 

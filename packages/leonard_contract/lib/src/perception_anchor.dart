@@ -30,6 +30,9 @@ class RouteSnapshot {
   /// The route names from bottom to top of the navigation stack.
   final List<String> stack;
 
-  /// The arguments of the top route, or null when it has no Map arguments.
-  final Map<String, Object?>? arguments;
+  /// The arguments of the top route as data, or null when it has none.
+  ///
+  /// They may be a scalar, an enum, a list or a map, so test for a map before
+  /// reading them as one.
+  final Object? arguments;
 }
