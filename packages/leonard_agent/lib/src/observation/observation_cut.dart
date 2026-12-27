@@ -81,10 +81,13 @@ BudgetedJson encodeCoreWithBudget(Map<String, Object?> fragment, int budget) {
   final List<Object?> semantics = rawSemantics is List
       ? List<Object?>.from(rawSemantics)
       : <Object?>[];
+  // The fragment comes off the wire, and the typed model passes over a
+  // `route_layers` that is no list, so the cut does too.
+  final Object? rawLayers = fragment['route_layers'];
   final Set<Object?> layerNodes = <Object?>{
-    for (final Object? l
-        in fragment['route_layers'] as List<Object?>? ?? const <Object?>[])
-      if (l is Map) l['node'],
+    if (rawLayers is List)
+      for (final Object? l in rawLayers)
+        if (l is Map) l['node'],
   };
   final Map<String, Object?> degraded = <String, Object?>{
     ...fragment,

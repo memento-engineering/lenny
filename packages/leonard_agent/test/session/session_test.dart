@@ -310,6 +310,44 @@ void main() {
       expect(cut.core.nodes.length, lessThan(700));
     });
 
+    test('extensions share the budget over the namespaces of the '
+        'handshake', () async {
+      final Map<String, dynamic> fragment = <String, dynamic>{'v': 'x' * 900};
+      final session = LeonardSession.forTest(
+        _clientWith((method, iso, args) async {
+          if (method == 'ext.leonard.core.handshake') {
+            return _resp(<String, dynamic>{
+              'contractVersion': '2',
+              'extensions': <Map<String, dynamic>>[
+                for (final String ns in <String>['core', 'a', 'b', 'c'])
+                  <String, dynamic>{'namespace': ns, 'tools': <String>[]},
+              ],
+            });
+          }
+          return _resp(<String, dynamic>{
+            'type': 'Observation',
+            'value': <String, dynamic>{
+              'semantics': <Object>[],
+              'extensions': <String, dynamic>{
+                for (final String ns in <String>['a', 'b', 'c']) ns: fragment,
+              },
+            },
+          });
+        }),
+      );
+      await session.start('goal', const LeonardConfig());
+
+      final Observation observation = await session.observe();
+
+      // Four namespaces share 2,048 bytes. An extension the puller was not told
+      // of would have the 1,024-byte default, which holds this fragment whole.
+      for (final String ns in <String>['a', 'b', 'c']) {
+        final Object data = observation.extensions[ns]!.data;
+        expect(data, containsPair('_truncated', true), reason: ns);
+        expect(data, containsPair('budgetBytes', 512), reason: ns);
+      }
+    });
+
     test('the raw probe holds a whole reply', () async {
       final session = LeonardSession.forTest(_largeReplyClient());
       await session.start('goal', const LeonardConfig());

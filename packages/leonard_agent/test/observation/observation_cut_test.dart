@@ -538,5 +538,58 @@ void main() {
         same(value),
       );
     });
+
+    test('a fragment that is no map is passed on beside one that is cut', () {
+      final String text = 'x' * 4000;
+      final Map<String, dynamic> value = <String, dynamic>{
+        ..._coreFragment(<Object?>[]),
+        'extensions': <String, dynamic>{'text': text, 'big': fragmentOf(4000)},
+      };
+
+      final Map<String, dynamic> cut = cutObservation(
+        value,
+        namespaces: <String>['text', 'big'],
+      );
+
+      expect(cut['extensions'], <String, dynamic>{
+        'text': text,
+        'big': <String, dynamic>{
+          '_truncated': true,
+          'originalBytes': 4000,
+          'budgetBytes': 1024,
+        },
+      });
+    });
+
+    test('an extensions member that is no map is passed on', () {
+      final Map<String, dynamic> value = <String, dynamic>{
+        ..._coreFragment(_records(1000, 'x' * 10)),
+        'extensions': <Object?>['not', 'a', 'map'],
+      };
+
+      final Map<String, dynamic> cut = cutObservation(
+        value,
+        namespaces: <String>['core'],
+      );
+
+      expect(cut['_truncated'], isTrue);
+      expect(cut['extensions'], <Object?>['not', 'a', 'map']);
+    });
+
+    test('a route_layers member that is no list does not fail the cut', () {
+      final Map<String, dynamic> value = <String, dynamic>{
+        ..._coreFragment(_records(1000, 'x' * 10)),
+        'route_layers': 'not a list',
+      };
+
+      final Map<String, dynamic> cut = cutObservation(
+        value,
+        namespaces: <String>['core'],
+      );
+
+      expect(cut['_truncated'], isTrue);
+      expect(cut['droppedNodes'], greaterThan(0));
+      expect(cut['route_layers'], 'not a list');
+    });
   });
 }

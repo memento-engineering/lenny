@@ -2,6 +2,8 @@
 /// observeWithDiff advances the single merged baseline (m3).
 library;
 
+import 'dart:convert';
+
 import 'package:leonard_agent/leonard_agent.dart';
 import 'package:test/test.dart';
 
@@ -97,6 +99,60 @@ void main() {
       expect(a, containsPair('_truncated', true));
       expect(a, containsPair('budgetBytes', 512));
       expect(merged.extensions['native']!.data, fragment);
+    });
+
+    test('a raised core budget types a large reply whole', () async {
+      final Map<String, dynamic> large = <String, dynamic>{
+        'semantics': <Map<String, dynamic>>[
+          for (int i = 0; i < 700; i++)
+            <String, dynamic>{
+              'id': i,
+              'role': 'text',
+              'label': 'record $i ${'x' * 90}',
+              'rect': <int>[0, i, 100, i + 1],
+            },
+        ],
+      };
+      expect(
+        utf8.encode(jsonEncode(large)).length,
+        inInclusiveRange(100000, 131072),
+      );
+      Future<Observation> observeWith(LeonardConfig config) async {
+        final RecordingVmService screen = RecordingVmService(
+          extensions: <Map<String, dynamic>>[
+            ext('core', <String>['tap']),
+          ],
+          observation: large,
+        );
+        final RecordingVmService native = RecordingVmService(
+          extensions: <Map<String, dynamic>>[
+            ext('native', <String>['tap']),
+          ],
+          observation: <String, dynamic>{
+            'extensions': <String, dynamic>{
+              'native': <String, dynamic>{
+                'fields': <String>['Email'],
+              },
+            },
+          },
+        );
+        final MultiHostSession session = MultiHostSession.forTest(
+          <VmServiceClient>[clientOver(screen), clientOver(native)],
+        );
+        await session.start('goal', config);
+        return session.observe();
+      }
+
+      final Observation raised = await observeWith(
+        const LeonardConfig(coreBudgetBytes: 131072),
+      );
+      expect(raised.core.nodes, hasLength(700));
+
+      // The same reply loses nodes under the default budget, so the setting is
+      // what kept them.
+      final Observation byDefault = await observeWith(const LeonardConfig());
+      expect(byDefault.core.nodes, isNotEmpty);
+      expect(byDefault.core.nodes.length, lessThan(700));
     });
 
     test('observeWithDiff advances the single merged baseline', () async {
