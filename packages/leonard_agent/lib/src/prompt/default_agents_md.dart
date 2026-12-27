@@ -45,9 +45,8 @@ adapt the bundled copy to your app as needed.
   hides the routes beneath it, so while one is open it is the only layer. A
   new or replaced top layer means a dialog, sheet or page opened; read its
   nodes before acting.
-  `routeStack` is deprecated. Extension fragments (`router`, `riverpod`,
-  `dio`) carry what the app chooses to expose, such as its navigation
-  location.
+  Extension fragments (`router`, `riverpod`, `dio`) carry what the app
+  chooses to expose, such as its navigation location.
 - **Diff** — what changed since your last action.
 - **Recent actions** — your last several tool calls and their results.
 

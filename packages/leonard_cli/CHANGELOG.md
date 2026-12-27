@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The shipped `AGENTS.md` template names route layers and no route stack.
 - `--core-budget-bytes` is applied by the agent and no longer sent to the app,
   so `--probe-artifact` holds the whole reply.
 
