@@ -264,6 +264,39 @@ void main() {
     );
   });
 
+  group('DiagnosticsIsolation', () {
+    test('a value JSON cannot hold leaves only its own extension out of the '
+        'diagnostics tree', () async {
+      if (!kDebugMode) return;
+      await Future<void>.delayed(Duration.zero);
+      final Map<String, Object?> out =
+          jsonDecode(
+                await binding.invokeServiceExtension(
+                  'ext.leonard.core.get_diagnostics_tree',
+                  const <String, String>{},
+                ),
+              )
+              as Map<String, Object?>;
+      // Untruncated, so an extension missing here was left out by the throw.
+      expect(out['truncated'], isFalse);
+      final genesis.TreeSnapshot snapshot = genesis.TreeSnapshot.fromJson(
+        out['diagnostics_tree']! as Map<String, Object?>,
+      );
+      final List<List<String>> properties = <List<String>>[
+        for (final genesis.TreeNode child in snapshot.root.children)
+          <String>[
+            for (final genesis.DiagnosticsProperty p in child.properties)
+              p.name,
+          ],
+      ];
+      // Core, then the two extensions registered after the one left out.
+      expect(properties, hasLength(3));
+      expect(properties[0], contains('semantics'));
+      expect(properties[1], <String>['ok']);
+      expect(properties[2], <String>['payload']);
+    });
+  });
+
   group('DiagnosticsHotPathRegression', () {
     test('get_stable_observation carries no diagnostics_tree key and stays '
         'byte-identical across a get_diagnostics_tree call', () async {
