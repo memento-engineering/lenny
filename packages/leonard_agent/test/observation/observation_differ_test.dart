@@ -248,6 +248,153 @@ void main() {
     expect(d.extensions['x'], isA<ExtensionDiffRemoved>());
   });
 
+  test('an unchanged opaque extension has no diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'a': 1,
+          'nested': <String, dynamic>{
+            'l': <int>[1, 2],
+          },
+        }),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'a': 1,
+          'nested': <String, dynamic>{
+            'l': <int>[1, 2],
+          },
+        }),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions.containsKey('x'), isFalse);
+  });
+
+  test('an unchanged delta-friendly extension has no diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'a': 1,
+          'nested': <String, dynamic>{
+            'l': <int>[1, 2],
+          },
+        }, deltaFriendly: true),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'a': 1,
+          'nested': <String, dynamic>{
+            'l': <int>[1, 2],
+          },
+        }, deltaFriendly: true),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions.containsKey('x'), isFalse);
+  });
+
+  test('a nested map that differs only in key order has no diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'm': <String, dynamic>{'a': 1, 'b': 2},
+        }),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'm': <String, dynamic>{'b': 2, 'a': 1},
+        }),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions.containsKey('x'), isFalse);
+  });
+
+  test('a list that differs only in order has an opaque diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'l': <int>[1, 2],
+        }),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{
+          'l': <int>[2, 1],
+        }),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions['x'], isA<ExtensionDiffOpaque>());
+  });
+
+  test('of two extensions only the changed one has a diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'same': _frag('same', <String, dynamic>{'k': 1}),
+        'moved': _frag('moved', <String, dynamic>{'k': 1}),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'same': _frag('same', <String, dynamic>{'k': 1}),
+        'moved': _frag('moved', <String, dynamic>{'k': 2}),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions.keys, equals(<String>['moved']));
+    expect(d.extensions['moved'], isA<ExtensionDiffOpaque>());
+    final ExtensionDiffOpaque moved =
+        d.extensions['moved']! as ExtensionDiffOpaque;
+    expect(moved.previous, equals(<String, dynamic>{'k': 1}));
+    expect(moved.current, equals(<String, dynamic>{'k': 2}));
+  });
+
+  test('an extension that joins with empty data is ExtensionDiffAdded', () {
+    final Observation prev = _obs();
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{}),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions['x'], isA<ExtensionDiffAdded>());
+  });
+
+  test('an extension that leaves with empty data is ExtensionDiffRemoved', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{}),
+      },
+    );
+    final Observation curr = _obs();
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions['x'], isA<ExtensionDiffRemoved>());
+  });
+
+  test('a deltaFriendly flag that changes alone has no diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'k': 1}),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'k': 1}, deltaFriendly: true),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions.containsKey('x'), isFalse);
+  });
+
   test('errorsAdded reports new seq numbers without re-reporting old', () {
     final Observation prev = _obs(
       errors: <RuntimeError>[
