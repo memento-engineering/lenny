@@ -1,11 +1,11 @@
 # lenny on the genesis render tree: one mounted tree, and replies that carry what changed
 
-Design for lenny-3hn26. **Second draft, not approved.** Written on 2026-12-27. It replaces the first
-draft on this branch, which kept every old agent and old reply working.
+Design for lenny-3hn26. **Approved** by Nico Spencer on 2026-12-27: "approved". It replaces a first
+draft, which kept every old agent and old reply working.
 
 Paths and lines are those of lenny main at `c1593f2`, and of genesis main at `7898c87`. lenny-yoh91,
-which moves lenny off `genesis_perception`, is built and not merged. Section 2 is read again on the
-code it leaves before this document is final.
+which moves lenny off `genesis_perception`, is built and not merged. Each build bead reads the code
+it changes again, on the main that lenny-yoh91 leaves.
 
 ## 0. What the owner ruled
 
@@ -20,6 +20,7 @@ All by Nico Spencer on 2026-12-27, in his words.
 | The DevTools panel | "Read the observation" |
 | An extension that keeps failing | "Show it, never disable" |
 | lenny-yoh91 | "Let it land, release nothing" |
+| This document | "approved" |
 
 ## 1. What it gives
 
@@ -48,7 +49,7 @@ It does not lower the number of tokens the model reads. That is the prompt work.
   `buildPerception()`: `packages/leonard_contract/lib/src/perception_extension.dart:23-35`. An
   extension that throws is logged and left out, which reads the same as an idle one.
 - **A list is one opaque field.** The core holds `semantics`, `routes`, `route_layers` and `errors`
-  each as one `Field`: `packages/leonard_flutter/lib/src/observation/core_perception.dart`. No item
+  each as one `Field`: `packages/leonard_flutter/lib/src/observation/core_perception.dart:57-60`. No item
   has an element or a key.
 - **The app cuts each reply to a byte budget:** 32,768 bytes for the core and 1,024 for an extension,
   2,048 for all of them (`packages/leonard_flutter/lib/src/observation/budgeted_json.dart:54,114,117`).
@@ -231,7 +232,8 @@ A reply is one of two forms:
 
 ### 3.7 What genesis gains
 
-Three additions, ruled into genesis. Each is a draft bead in genesis's store and is designed there.
+Three additions, ruled into genesis. Each is a draft bead in genesis's store and is designed there:
+genesis-ggr, genesis-c70 and genesis-4fg.
 What lenny needs of each:
 
 **`Fragment`**: a component that shows what its children show and nothing itself.
@@ -276,9 +278,8 @@ runs with frames on and is correct: a frame for a small change elsewhere took 2 
 as much as the list it touches is long.
 
 **A finding, not ruled.** A paint that throws is reported with the words "running the paint step of
-DocumentOwner" and no element (`packages/tree/lib/src/binding.dart` in genesis, the paint step of
-`pump`). With several documents under one binding, lenny cannot tell which namespace it was. That
-namespace keeps the fragment it last painted, and the report is in the log. A draft bead in genesis
+DocumentOwner" and no element (`packages/tree/lib/src/binding.dart:490-498,575-583` in genesis). With several documents under one binding, lenny cannot tell which namespace it was. That
+namespace keeps the fragment it last painted, and the report is in the log. The draft genesis-c1x
 asks for the report to name its document.
 
 ## 4. The questions
@@ -504,7 +505,7 @@ changes:
   takes to apply a patch.
 - **A frame for a change elsewhere,** with 2,000 nodes mounted and unchanged, took 0.002 ms.
 
-The numbers are taken again in a running app before this is final.
+Build bead 8 takes the numbers again in a running app.
 
 ## 7. Decision entries
 
@@ -569,7 +570,7 @@ G2:
 
 Beads 4 to 7 are independent of each other. No prerelease is published before bead 9.
 
-## 9. Open for the owner
+## 9. Left open at approval
 
 1. **G4.** Whether the report of a failed paint names its document is genesis's call. Without it, an
    extension with two members of one name keeps its last fragment and says so only in the log.
