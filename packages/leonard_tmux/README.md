@@ -36,7 +36,7 @@ print(fragment); // sessions / panes / recent_output
 ## Dependency wiring
 
 Both Genesis dependencies are hosted releases. Extension packages should use
-`genesis_tree: ^0.7.0-dev.1` and avoid committed path overrides.
+`genesis_tree: ^0.7.0-dev.2` and avoid committed path overrides.
 
 ## Live example
 

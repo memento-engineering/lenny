@@ -20,7 +20,7 @@ import 'package:genesis_tree/genesis_tree.dart';
 /// * [StateError] when a [Node] has two children of one name.
 final class PerceptionReader {
   // One binding for the reader's whole life, so element ids never repeat.
-  final TreeBinding _binding = TreeBinding();
+  final TreeBinding _binding = TreeBinding(owner: _ThrowingBuildOwner());
 
   /// Reads [component] into the fragment a host sends: a map from the name of
   /// each child of its [Node] to that child's value, in order.
@@ -60,8 +60,8 @@ final class PerceptionReader {
       _binding.attachRoot(Document(painter: painter, child: component));
       return take(painter);
     } finally {
-      // A build that throws leaves no root and this does nothing; a paint
-      // that throws leaves one.
+      // A root that cannot mount leaves nothing attached and this does
+      // nothing; after any other error the tree is still mounted.
       _binding.detachRoot();
     }
   }
@@ -143,5 +143,18 @@ final class PerceptionReader {
         ],
       ),
     };
+  }
+}
+
+/// Throws each error the tree reports, so the first one leaves the call that
+/// was running. The default owner hands it to the current zone, which is the
+/// zone of the app under test.
+final class _ThrowingBuildOwner extends BuildOwner {
+  @override
+  void reportError(TreeErrorDetails details) {
+    Error.throwWithStackTrace(
+      details.exception,
+      details.stack ?? StackTrace.current,
+    );
   }
 }

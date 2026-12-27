@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:genesis_tree/data.dart';
@@ -71,6 +72,48 @@ void main() {
     expect(() => reader.read(bad), throwsStateError);
     expect(reader.read(good), goodFragment);
   });
+
+  test(
+    'read throws the error of a failed build and leaves the zone alone',
+    () async {
+      final StateError error = StateError('boom');
+
+      final _Caught caught = await _catch(
+        () => reader.read(_FailsInBuild(error)),
+      );
+
+      expect(caught.error, same(error));
+      expect(caught.uncaught, isEmpty);
+    },
+  );
+
+  test(
+    'project throws the error of a failed build and leaves the reader usable',
+    () async {
+      final StateError error = StateError('boom');
+
+      final _Caught caught = await _catch(
+        () => reader.project(_FailsInBuild(error)),
+      );
+
+      expect(caught.error, same(error));
+      expect(caught.uncaught, isEmpty);
+      expect(reader.project(good).properties.single.name, 'ok');
+    },
+  );
+
+  test(
+    'the error of a failed build keeps the stack trace of that build',
+    () async {
+      final StateError error = StateError('boom');
+
+      final _Caught caught = await _catch(
+        () => reader.read(_FailsInBuild(error)),
+      );
+
+      expect(caught.stackTrace.toString(), contains('_FailsInBuild.build'));
+    },
+  );
 
   test('an enum reads as its name', () {
     const Component component = Node(
@@ -244,4 +287,37 @@ class _TrackedState extends State<_Tracked> {
 
   @override
   Component build(BuildContext context) => const Node('tracked');
+}
+
+class _FailsInBuild extends StatelessComponent {
+  const _FailsInBuild(this.error);
+
+  final Error error;
+
+  @override
+  Component build(BuildContext context) => throw error;
+}
+
+typedef _Caught = ({
+  Object? error,
+  StackTrace? stackTrace,
+  List<Object> uncaught,
+});
+
+/// Runs [call] in a zone of its own and gives what it threw, next to the
+/// errors that reached the zone instead.
+Future<_Caught> _catch(void Function() call) async {
+  final List<Object> uncaught = <Object>[];
+  Object? error;
+  StackTrace? stackTrace;
+  runZonedGuarded<void>(() {
+    try {
+      call();
+    } catch (e, s) {
+      error = e;
+      stackTrace = s;
+    }
+  }, (Object e, StackTrace _) => uncaught.add(e));
+  await pumpEventQueue();
+  return (error: error, stackTrace: stackTrace, uncaught: uncaught);
 }

@@ -12,7 +12,7 @@ dependencies:
   dio: ^5.7.0
   flutter:
     sdk: flutter
-  genesis_tree: ^0.7.0-dev.1
+  genesis_tree: ^0.7.0-dev.2
   leonard_flutter: ^0.4.1
 
 dev_dependencies:

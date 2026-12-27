@@ -6,7 +6,7 @@ next to a renderer that turns a tree into data, so an extension depends on
 
 ```yaml
 dependencies:
-  genesis_tree: ^0.7.0-dev.1
+  genesis_tree: ^0.7.0-dev.2
 ```
 
 Use the hosted constraint; do not commit an exact pin or a path override.
