@@ -336,6 +336,51 @@ void main() {
     expect(d.extensions['x'], isA<ExtensionDiffOpaque>());
   });
 
+  test('an extension that gains a key has an opaque diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'a': 1}),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'a': 1, 'b': 2}),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions['x'], isA<ExtensionDiffOpaque>());
+  });
+
+  test('an extension that loses a key has an opaque diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'a': 1, 'b': 2}),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'a': 1}),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions['x'], isA<ExtensionDiffOpaque>());
+  });
+
+  test('a null value under another key has an opaque diff entry', () {
+    final Observation prev = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'a': null}),
+      },
+    );
+    final Observation curr = _obs(
+      extensions: <String, ExtensionFragment>{
+        'x': _frag('x', <String, dynamic>{'b': null}),
+      },
+    );
+    final ObservationDiff d = ObservationDiffer.diff(prev, curr);
+    expect(d.extensions['x'], isA<ExtensionDiffOpaque>());
+  });
+
   test('of two extensions only the changed one has a diff entry', () {
     final Observation prev = _obs(
       extensions: <String, ExtensionFragment>{
