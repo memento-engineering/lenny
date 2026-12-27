@@ -14,6 +14,10 @@
   `PerceptionReader`.
 - **Breaking:** two fields of one name in a `Node` throw a `StateError`, and
   the extension's fragment is left out. The last one used to win.
+- Fix: cutting a core observation to its byte budget now takes time that grows
+  with the number of semantics records, not with its square. A screen with
+  about 2,000 records took about two seconds, on the app's own isolate, so the
+  app drew no frame meanwhile. What is kept and sent is unchanged.
 
 ## 0.4.5-dev.4
 
