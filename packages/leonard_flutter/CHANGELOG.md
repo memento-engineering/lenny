@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fix: cutting a core observation to its byte budget now takes time that grows
+  with the number of semantics records, not with its square. A screen with
+  about 2,000 records took about two seconds, on the app's own isolate, so the
+  app drew no frame meanwhile. What is kept and sent is unchanged.
+
 ## 0.4.5-dev.4
 
 - The same code as 0.4.5-dev.3, which was tagged and never reached pub.dev:

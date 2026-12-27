@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:leonard_flutter/src/observation/budgeted_json.dart';
@@ -89,6 +90,48 @@ int _encodedBytes(Map<String, Object?> fragment) =>
 
 Map<String, Object?> _decode(BudgetedJson out) =>
     jsonDecode(out.json) as Map<String, Object?>;
+
+/// A record that counts its reads: each pass over its entries and each lookup.
+class _CountingRecord extends MapBase<String, Object?> {
+  _CountingRecord(this.inner);
+
+  final Map<String, Object?> inner;
+  int reads = 0;
+
+  @override
+  Object? operator [](Object? key) {
+    reads++;
+    return inner[key];
+  }
+
+  @override
+  Iterable<String> get keys {
+    reads++;
+    return inner.keys;
+  }
+
+  @override
+  void forEach(void Function(String key, Object? value) action) {
+    reads++;
+    inner.forEach(action);
+  }
+
+  @override
+  int get length => inner.length;
+
+  @override
+  bool get isEmpty => inner.isEmpty;
+
+  @override
+  void operator []=(String key, Object? value) =>
+      throw UnsupportedError('read-only');
+
+  @override
+  void clear() => throw UnsupportedError('read-only');
+
+  @override
+  Object? remove(Object? key) => throw UnsupportedError('read-only');
+}
 
 void main() {
   group('encodeCoreWithBudget', () {
@@ -306,6 +349,26 @@ void main() {
         final BudgetedJson out = _expectSameCut(f, 0);
         expect(out.truncated, isTrue);
         expect(_decode(out)['semantics'], isEmpty);
+      }
+    });
+
+    test('a cut reads each record at most three times', () {
+      final List<_CountingRecord> records = <_CountingRecord>[
+        for (int i = 0; i < 400; i++)
+          _CountingRecord(<String, Object?>{'id': i, 'label': 'x' * 80}),
+      ];
+
+      final BudgetedJson out = encodeCoreWithBudget(
+        _coreFragment(records),
+        8192,
+      );
+
+      final Map<String, Object?> decoded = _decode(out);
+      expect(out.truncated, isTrue);
+      expect(decoded['semantics'], isNotEmpty);
+      expect(decoded['droppedNodes'], greaterThan(0));
+      for (final _CountingRecord r in records) {
+        expect(r.reads, lessThanOrEqualTo(3), reason: 'record ${r.inner}');
       }
     });
   });

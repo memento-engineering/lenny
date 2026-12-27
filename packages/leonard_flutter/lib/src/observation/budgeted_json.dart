@@ -67,6 +67,9 @@ const int kCoreBudgetBytes = 32768;
 /// Truncation metadata rides alongside the surviving fragment. If the required
 /// metadata alone exceeds an unrealistically small budget, it is still
 /// returned so consumers never lose the core observation entirely.
+///
+/// Each record is measured once and the reply is encoded once at the end, so
+/// the cost of a cut grows with the number of records.
 BudgetedJson encodeCoreWithBudget(Map<String, Object?> fragment, int budget) {
   final String raw = jsonEncode(fragment);
   final int originalBytes = utf8.encode(raw).length;
@@ -83,26 +86,50 @@ BudgetedJson encodeCoreWithBudget(Map<String, Object?> fragment, int budget) {
         in fragment['route_layers'] as List<Object?>? ?? const <Object?>[])
       if (l is Map) l['node'],
   };
-  int droppedNodes = 0;
   final Map<String, Object?> degraded = <String, Object?>{
     ...fragment,
-    'semantics': semantics,
+    'semantics': const <Object?>[],
     '_truncated': true,
     'originalBytes': originalBytes,
     'budgetBytes': budget,
-    'droppedNodes': droppedNodes,
+    'droppedNodes': 0,
   };
-  String encoded = jsonEncode(degraded);
-  while (utf8.encode(encoded).length > budget) {
-    final int drop = semantics.lastIndexWhere(
-      (Object? r) => !(r is Map && layerNodes.contains(r['id'])),
-    );
-    if (drop < 0) break;
-    semantics.removeAt(drop);
+  // Everything but the records, their commas and the digits of droppedNodes,
+  // whose placeholder 0 is the one byte taken off.
+  final int restBytes = utf8.encode(jsonEncode(degraded)).length - 1;
+  final List<int> recordBytes = <int>[
+    for (final Object? r in semantics) utf8.encode(jsonEncode(r)).length,
+  ];
+  int keptBytes = recordBytes.fold<int>(0, (int a, int b) => a + b);
+  int kept = semantics.length;
+  int droppedNodes = 0;
+  int replyBytes() =>
+      restBytes +
+      keptBytes +
+      (kept > 1 ? kept - 1 : 0) +
+      droppedNodes.toString().length;
+
+  // Records before `end` are untouched; layer records passed on the way are
+  // kept, last one first.
+  int end = semantics.length;
+  final List<Object?> keptTail = <Object?>[];
+  while (end > 0 && replyBytes() > budget) {
+    end--;
+    final Object? r = semantics[end];
+    if (r is Map && layerNodes.contains(r['id'])) {
+      keptTail.add(r);
+      continue;
+    }
+    keptBytes -= recordBytes[end];
+    kept--;
     droppedNodes++;
-    degraded['droppedNodes'] = droppedNodes;
-    encoded = jsonEncode(degraded);
   }
+  degraded['semantics'] = <Object?>[
+    ...semantics.take(end),
+    ...keptTail.reversed,
+  ];
+  degraded['droppedNodes'] = droppedNodes;
+  final String encoded = jsonEncode(degraded);
   return BudgetedJson(
     json: encoded,
     bytes: utf8.encode(encoded).length,
