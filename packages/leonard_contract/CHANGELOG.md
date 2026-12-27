@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Needs `genesis_tree` 0.7.0-dev.2 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.
   Migration for an extension author: extend `StatelessComponent` and take a
