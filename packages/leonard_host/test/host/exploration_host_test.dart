@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_agent/leonard_agent.dart' show Observation;
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_host/leonard_host.dart';
@@ -117,6 +118,20 @@ void main() {
       },
     );
 
+    test('a fragment JSON cannot hold costs only its own extension', () async {
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[
+          _UndecodableExtension(),
+          _DemoExtension(),
+        ],
+      );
+      final value =
+          (jsonDecode(await host.observationJson()) as Map)['value'] as Map;
+      final extensions = value['extensions'] as Map;
+      expect(extensions['demo'], <String, Object?>{'count': 0});
+      expect(extensions.containsKey('undecodable'), isFalse);
+    });
+
     test('invoking an unknown tool throws ArgumentError', () async {
       final host = ExplorationHost(
         extensions: <LeonardExtension>[_DemoExtension()],
@@ -156,14 +171,41 @@ class _DemoExtension extends LeonardExtension with PerceptionExtension {
   Component buildPerception() => _DemoPerception(_count);
 }
 
-class _DemoPerception extends StatelessPerception {
+class _DemoPerception extends StatelessComponent {
   const _DemoPerception(this.count);
 
   final int count;
 
   @override
-  Component build(PerceptionContext ctx) =>
+  Component build(BuildContext ctx) =>
       Node('demo', children: <Component>[Field('count', count)]);
+}
+
+/// A perception extension whose fragment holds a value JSON cannot hold.
+class _UndecodableExtension extends LeonardExtension with PerceptionExtension {
+  @override
+  String get namespace => 'undecodable';
+
+  @override
+  List<LeonardTool> get tools => const <LeonardTool>[];
+
+  @override
+  Future<void> initialize(ExtensionContext ctx) async {}
+
+  @override
+  Future<BusyState> busyState() async => BusyState.idle;
+
+  @override
+  Future<void> onActionExecuted(ExecutedAction action) async {}
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Component buildPerception() => Node(
+    'undecodable',
+    children: <Component>[JsonData('at', DateTime(2020))],
+  );
 }
 
 class _BumpTool extends LeonardTool {

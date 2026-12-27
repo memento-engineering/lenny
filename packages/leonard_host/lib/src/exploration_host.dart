@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import 'package:genesis_perception/genesis_perception.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 
 /// Hosts a set of [LeonardExtension]s over the VM service so an external
@@ -106,25 +105,29 @@ class ExplorationHost {
   ///
   /// Mirrors the Flutter binding's single observation loop: per
   /// [PerceptionExtension], `prepareForObservation()` runs first, then the
-  /// idle gate, then mount → build → serialize. A tools-only extension (no
-  /// [PerceptionExtension] mixin) contributes no fragment.
+  /// idle gate, then [PerceptionReader.read] of what `buildPerception()`
+  /// returns. A tools-only extension (no [PerceptionExtension] mixin)
+  /// contributes no fragment, and neither does one that throws, for example
+  /// because its perception holds a value JSON cannot hold.
   Future<String> observationJson() async {
     await _prepare();
     final Map<String, Object?> extensions = <String, Object?>{};
-    for (final LeonardExtension ext in _registry.extensions) {
-      if (ext is! PerceptionExtension) continue;
-      final PerceptionExtension pp = ext;
-      final String ns = ext.namespace;
-      try {
-        pp.prepareForObservation();
-        if (pp.isPerceptionIdle()) continue;
-        final PerceptionOwner owner = PerceptionOwner();
-        final Element root = owner.mountRoot(pp.buildPerception());
-        extensions[ns] = serializePerceptionFragment(root);
-        owner.unmountRoot();
-      } catch (err, st) {
-        _log('extension $ns threw during observation: $err\n$st');
+    final PerceptionReader reader = PerceptionReader();
+    try {
+      for (final LeonardExtension ext in _registry.extensions) {
+        if (ext is! PerceptionExtension) continue;
+        final PerceptionExtension pp = ext;
+        final String ns = ext.namespace;
+        try {
+          pp.prepareForObservation();
+          if (pp.isPerceptionIdle()) continue;
+          extensions[ns] = reader.read(pp.buildPerception());
+        } catch (err, st) {
+          _log('extension $ns threw during observation: $err\n$st');
+        }
       }
+    } finally {
+      reader.dispose();
     }
     return jsonEncode(<String, Object?>{
       'type': 'Observation',
