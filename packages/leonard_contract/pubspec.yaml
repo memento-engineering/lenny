@@ -10,7 +10,7 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
-  genesis_perception: ^0.4.0
+  genesis_tree: ^0.7.0-dev.1
   meta: ^1.16.0
 
 dev_dependencies:
@@ -18,3 +18,4 @@ dev_dependencies:
   glados: ^1.1.7
   lints: ^5.1.0
   test: ^1.25.0
+  yaml: ^3.1.3

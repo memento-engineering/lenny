@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:test/test.dart';
 
@@ -12,18 +13,13 @@ void main() {
       const LegacyExtension legacy = LegacyExtension();
       final Component Function() canonicalBuild = canonical.buildPerception;
       final Seed Function() legacyBuild = legacy.buildPerception;
-      final PerceptionOwner owner = PerceptionOwner();
+      final PerceptionReader reader = PerceptionReader();
 
-      final Element canonicalRoot = owner.mountRoot(canonicalBuild());
-      final Map<String, Object?> canonicalFragment =
-          serializePerceptionFragment(canonicalRoot);
-      owner.unmountRoot();
-
-      final Element legacyRoot = owner.mountRoot(legacyBuild());
-      final Map<String, Object?> legacyFragment = serializePerceptionFragment(
-        legacyRoot,
+      final Map<String, Object?> canonicalFragment = reader.read(
+        canonicalBuild(),
       );
-      owner.dispose();
+      final Map<String, Object?> legacyFragment = reader.read(legacyBuild());
+      reader.dispose();
 
       expect(legacyFragment, canonicalFragment);
       expect(canonicalFragment, <String, Object?>{'value': 1});
@@ -81,10 +77,10 @@ class LegacyExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 }
 
-class _ExamplePerception extends StatelessPerception {
+class _ExamplePerception extends StatelessComponent {
   const _ExamplePerception();
 
   @override
-  Component build(PerceptionContext context) =>
+  Component build(BuildContext context) =>
       const Node('example', children: <Component>[Field('value', 1)]);
 }
