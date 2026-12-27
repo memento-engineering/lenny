@@ -101,13 +101,39 @@ void main() {
       expect(first.diff.extensions['router'], isA<ExtensionDiffAdded>());
       expect(first.diff.extensions['native'], isA<ExtensionDiffAdded>());
 
-      // Second diff against the just-stored MERGED baseline → the same
-      // fragments now diff opaque-against-prior (not "added"), proving the
-      // single merged baseline advanced after the first observeWithDiff.
+      // Both hosts now show other data. Each fragment diffs opaque, and a
+      // `previous` that holds the FIRST observation's data proves the single
+      // merged baseline advanced after the first observeWithDiff.
+      a.observation['extensions'] = <String, dynamic>{
+        'router': <String, dynamic>{'route': '/settings'},
+      };
+      b.observation['extensions'] = <String, dynamic>{
+        'native': <String, dynamic>{
+          'fields': <String>['Password'],
+        },
+      };
       final ({Observation observation, ObservationDiff diff}) second =
           await session.observeWithDiff();
       expect(second.diff.extensions['router'], isA<ExtensionDiffOpaque>());
       expect(second.diff.extensions['native'], isA<ExtensionDiffOpaque>());
+      final ExtensionDiffOpaque router =
+          second.diff.extensions['router']! as ExtensionDiffOpaque;
+      expect(router.previous, equals(<String, dynamic>{'route': '/home'}));
+      expect(router.current, equals(<String, dynamic>{'route': '/settings'}));
+      final ExtensionDiffOpaque native =
+          second.diff.extensions['native']! as ExtensionDiffOpaque;
+      expect(
+        native.previous,
+        equals(<String, dynamic>{
+          'fields': <String>['Email'],
+        }),
+      );
+      expect(
+        native.current,
+        equals(<String, dynamic>{
+          'fields': <String>['Password'],
+        }),
+      );
     });
   });
 }
