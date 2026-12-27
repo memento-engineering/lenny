@@ -223,45 +223,49 @@ void main() {
     });
   });
 
-  group('ExtensionBudgetScaling', () {
-    test(
-      'extensionBudgets sum > 2048 scales each extension proportionally',
-      () async {
-        if (!kDebugMode) return;
-        // Three extensions; each requested 1500 -> sum 4500 > 2048.
-        // distributeExtensionBudgets is the source of truth and is unit
-        // tested separately. Here we drive end-to-end so an oversized
-        // fragment ends up truncated under the scaled budget.
-        await Future<void>.delayed(Duration.zero);
-        final String body = await binding.invokeServiceExtension(
-          _ext,
-          <String, String>{
-            'actionRelativeBudgetMs': '1',
-            'extensionBudgets': jsonEncode(<String, int>{
-              'big': 1500,
-              'healthy': 1500,
-            }),
-          },
+  group('WholeObservation', () {
+    const Map<String, String> plain = <String, String>{
+      'actionRelativeBudgetMs': '1',
+    };
+
+    test('a fragment over 1024 bytes arrives whole', () async {
+      if (!kDebugMode) return;
+      await Future<void>.delayed(Duration.zero);
+      final String body = await binding.invokeServiceExtension(_ext, plain);
+      final Map<String, Object?> obs =
+          (jsonDecode(body) as Map<String, Object?>)['value']!
+              as Map<String, Object?>;
+      final Object? big = (obs['extensions']! as Map<String, Object?>)['big'];
+      expect(utf8.encode(jsonEncode(big)).length, greaterThan(1024));
+      // Nothing but the payload, so no mark of a cut either.
+      expect(big, <String, Object?>{'payload': List<int>.filled(2000, 7)});
+    });
+
+    test('a removed parameter does not change the reply', () async {
+      if (!kDebugMode) return;
+      await Future<void>.delayed(Duration.zero);
+      binding.debugAppendError('an error in the ring', null);
+
+      Future<Object?> reply(Map<String, String> params) async =>
+          (jsonDecode(await binding.invokeServiceExtension(_ext, params))
+              as Map<String, Object?>)['value'];
+
+      final String expected = jsonEncode(await reply(plain));
+      expect(expected, contains('an error in the ring'));
+      for (final MapEntry<String, String> param in <MapEntry<String, String>>[
+        const MapEntry<String, String>('coreBudgetBytes', '1'),
+        const MapEntry<String, String>('coreBudgetBytes', 'lots'),
+        const MapEntry<String, String>('extensionBudgets', '{"big":1}'),
+        const MapEntry<String, String>('extensionBudgets', 'not json'),
+        const MapEntry<String, String>('errorCursor', '99'),
+        const MapEntry<String, String>('errorCursor', 'later'),
+      ]) {
+        final String actual = jsonEncode(
+          await reply(<String, String>{...plain, param.key: param.value}),
         );
-        final Map<String, Object?> obs =
-            (jsonDecode(body) as Map<String, Object?>)['value']!
-                as Map<String, Object?>;
-        final Map<String, Object?> extensions =
-            obs['extensions']! as Map<String, Object?>;
-        // _BigFragment serialises to >680 bytes (2000 ints each rendered
-        // as digit + comma). Under the scaled budget it must be replaced
-        // with the truncation marker.
-        final Map<String, Object?> big =
-            extensions['big']! as Map<String, Object?>;
-        expect(big['_truncated'], isTrue);
-        expect(
-          big['budgetBytes'],
-          lessThan(1500),
-          reason: 'effective budget must have been scaled down',
-        );
-        expect(big['originalBytes'], greaterThan(big['budgetBytes']! as int));
-      },
-    );
+        expect(actual, expected, reason: '${param.key}=${param.value}');
+      }
+    });
   });
 
   group('DiagnosticsIsolation', () {

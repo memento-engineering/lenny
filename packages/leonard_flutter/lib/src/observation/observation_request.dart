@@ -1,7 +1,4 @@
-import 'dart:convert';
 import 'dart:developer' as developer;
-
-import 'budgeted_json.dart' show kCoreBudgetBytes;
 
 /// Stability policy selector for [getStableObservation] (PRD §9.1).
 ///
@@ -61,9 +58,6 @@ class ObservationRequest {
     this.quietFrameN = kDefaultQuietFrameN,
     this.boundedStabilityBudgetMs = kDefaultBoundedStabilityBudgetMs,
     this.includeScreenshot = false,
-    this.coreBudgetBytes = kCoreBudgetBytes,
-    this.extensionBudgets = const <String, int>{},
-    this.errorCursor,
   });
 
   /// Selected policy. Defaults to [StabilityPolicy.actionRelative].
@@ -85,22 +79,6 @@ class ObservationRequest {
 
   /// When `true`, the response includes `screenshot_png_b64`.
   final bool includeScreenshot;
-
-  /// Serialized byte budget for the top-level core fragment.
-  ///
-  /// A non-positive or malformed override falls back to
-  /// [kCoreBudgetBytes] rather than starving the observation.
-  final int coreBudgetBytes;
-
-  /// Per-namespace extension observation budget overrides, in bytes. Extensions
-  /// not present in the map fall back to the 1024-byte default. The sum
-  /// of effective budgets is capped at 2048 bytes; overshoots are scaled
-  /// proportionally (see `distributeExtensionBudgets`).
-  final Map<String, int> extensionBudgets;
-
-  /// Cursor for the error ring. When `null`, `0` is used (i.e. the
-  /// full retained history is returned).
-  final int? errorCursor;
 
   /// Decode the JSON shape supplied via the VM service extension.
   ///
@@ -136,20 +114,6 @@ class ObservationRequest {
         ? rawScreenshot
         : false;
 
-    final int coreBudget = _positiveByteBudget(
-      j['coreBudgetBytes'],
-      kCoreBudgetBytes,
-    );
-
-    final Map<String, int> extensionBudgets = _parseExtensionBudgets(
-      j['extensionBudgets'],
-    );
-
-    final dynamic rawCursor = j['errorCursor'];
-    final int? errorCursor = rawCursor is int
-        ? rawCursor
-        : (rawCursor is String ? int.tryParse(rawCursor) : null);
-
     return ObservationRequest(
       policy: policy,
       actionRelativeBudgetMs: ar,
@@ -157,26 +121,18 @@ class ObservationRequest {
       quietFrameN: qn,
       boundedStabilityBudgetMs: bs,
       includeScreenshot: includeScreenshot,
-      coreBudgetBytes: coreBudget,
-      extensionBudgets: extensionBudgets,
-      errorCursor: errorCursor,
     );
   }
 
   /// Decode the VM-extension parameter map into an [ObservationRequest].
   ///
-  /// `developer.registerExtension` hands us a flat `Map<String, String>`;
-  /// nested JSON arrives as a JSON-encoded string under known keys. Only
-  /// `extensionBudgets` is round-tripped that way because every other field
-  /// is a scalar.
+  /// `developer.registerExtension` hands us a flat `Map<String, String>`.
+  /// Every field is a scalar, parsed from its string form. An unknown
+  /// parameter is passed over, whatever its value.
   factory ObservationRequest.fromVmParams(Map<String, String> params) {
     final Map<String, dynamic> j = <String, dynamic>{};
     for (final MapEntry<String, String> e in params.entries) {
       switch (e.key) {
-        case 'extensionBudgets':
-          // extensionBudgets: '{"a":256,"b":512}' (JSON-encoded).
-          j[e.key] = jsonDecode(e.value);
-          break;
         case 'includeScreenshot':
           j[e.key] = e.value == 'true';
           break;
@@ -184,8 +140,6 @@ class ObservationRequest {
         case 'actionRelativeSettleBudgetMs':
         case 'quietFrameN':
         case 'boundedStabilityBudgetMs':
-        case 'coreBudgetBytes':
-        case 'errorCursor':
           j[e.key] = int.tryParse(e.value) ?? e.value;
           break;
         default:
@@ -227,11 +181,6 @@ class ObservationRequest {
     return value;
   }
 
-  static int _positiveByteBudget(dynamic raw, int fallback) {
-    final int value = _toInt(raw, fallback);
-    return value > 0 ? value : fallback;
-  }
-
   static int _toInt(dynamic raw, int fallback) {
     if (raw == null) return fallback;
     if (raw is int) return raw;
@@ -241,21 +190,5 @@ class ObservationRequest {
       if (parsed != null) return parsed;
     }
     return fallback;
-  }
-
-  static Map<String, int> _parseExtensionBudgets(dynamic raw) {
-    if (raw is! Map) return const <String, int>{};
-    final Map<String, int> out = <String, int>{};
-    raw.forEach((Object? k, Object? v) {
-      if (k is String) {
-        final int? parsed = v is int
-            ? v
-            : (v is num ? v.toInt() : (v is String ? int.tryParse(v) : null));
-        if (parsed != null && parsed >= 0) {
-          out[k] = parsed;
-        }
-      }
-    });
-    return Map<String, int>.unmodifiable(out);
   }
 }
