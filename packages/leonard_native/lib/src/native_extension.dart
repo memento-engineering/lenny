@@ -13,7 +13,7 @@ library;
 
 import 'dart:async';
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/genesis_tree.dart' show Component;
 import 'package:leonard_contract/leonard_contract.dart';
 
 import 'native_backend.dart';

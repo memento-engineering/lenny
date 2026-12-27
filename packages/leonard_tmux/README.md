@@ -27,17 +27,16 @@ await tmux.initialize(ExtensionContext(namespace: 'tmux'));
 final create = tmux.tools.firstWhere((tool) => tool.name == 'new_session');
 await create.call({'name': 'agent'});
 
-final owner = PerceptionOwner();
-final Element root = owner.mountRoot(tmux.buildPerception());
-final fragment = serializePerceptionFragment(root);
-owner.dispose();
+final reader = PerceptionReader();
+final fragment = reader.read(tmux.buildPerception());
+reader.dispose();
 print(fragment); // sessions / panes / recent_output
 ```
 
 ## Dependency wiring
 
 Both Genesis dependencies are hosted releases. Extension packages should use
-`genesis_perception: ^0.4.0` and avoid committed path overrides.
+`genesis_tree: ^0.7.0-dev.1` and avoid committed path overrides.
 
 ## Live example
 

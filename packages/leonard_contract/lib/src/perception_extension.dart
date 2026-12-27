@@ -1,6 +1,6 @@
 library;
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/genesis_tree.dart' show Component;
 
 import 'extension.dart';
 

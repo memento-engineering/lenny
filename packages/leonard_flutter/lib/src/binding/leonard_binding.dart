@@ -4,10 +4,11 @@ import 'dart:developer' as developer;
 import 'dart:ui' show ErrorCallback, PlatformDispatcher;
 import 'package:flutter/foundation.dart' hide DiagnosticsProperty;
 import 'package:flutter/widgets.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 import 'package:leonard_contract/leonard_contract.dart'
     show kLeonardExtensionPrefix, kLeonardProtocolVersion;
 import '../contract/perception_extension.dart';
+import '../contract/perception_reader.dart';
 import '../contract/extension.dart';
 import '../contract/registry.dart';
 import '../core_tools/dispatch.dart';
@@ -114,9 +115,12 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// entries. Started in [ensureInitialized].
   late final Stopwatch _sessionClock;
 
-  /// Owns the perception tree for perception-native extensions. Mounted and
-  /// unmounted per observation turn; disposed via teardown in [_wireExtensions].
-  final genesis.PerceptionOwner _perceptionOwner = genesis.PerceptionOwner();
+  /// Reads every perception tree: core's and each extension's, for an
+  /// observation and for the diagnostics tree. It mounts one tree at a time
+  /// and takes it down again; one reader for all of them keeps node ids
+  /// distinct within a diagnostics reply. Disposed via teardown in
+  /// [_wireExtensions].
+  final PerceptionReader _perceptionReader = PerceptionReader();
 
   /// Async teardown callbacks registered by user code via
   /// `LeonardAppContext.onTeardown`. Drained LIFO from
@@ -242,7 +246,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       }
     }
     _installErrorHooks();
-    _teardowns.add(() async => _perceptionOwner.dispose());
+    _teardowns.add(() async => _perceptionReader.dispose());
     _registerCoreExtensions();
     _registerDiagnosticsExtension();
     // Run extension initialization in a microtask so it completes before the
@@ -646,9 +650,9 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     }
 
     // Core fragment via the SINGLE perception path: compute the core
-    // primitives, build the core Component from them, mount/serialize.
-    // serializePerceptionFragment strips the top Node('core') name and
-    // emits {semantics, routes, route_layers, errors, stability
+    // primitives, build the core Component from them, read it.
+    // The reader leaves out the top Node('core') name and gives
+    // {semantics, routes, route_layers, errors, stability
     // [, screenshot_png_b64]} in that key order.
     // Nodes and route layers come from one walk; the snapshot is local so
     // concurrent observations never read each other's layers.
@@ -663,8 +667,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       captureScreenshot: req.includeScreenshot ? screenshotCaptureOrNull : null,
       errorCursor: req.errorCursor,
     );
-    _perceptionOwner.unmountRoot();
-    final genesis.Element coreRoot = _perceptionOwner.mountRoot(
+    final Map<String, Object?> core = _perceptionReader.read(
       buildCorePerceptionComponent(
         semantics: coreValues.semantics,
         routes: coreValues.routes,
@@ -673,9 +676,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
         stability: coreValues.stability,
         screenshot: coreValues.screenshot,
       ),
-    );
-    final Map<String, Object?> core = genesis.serializePerceptionFragment(
-      coreRoot,
     );
 
     // Enforce the core budget: on overrun, drop semantics from the tail while
@@ -708,7 +708,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     // mirroring the retired observe() => null. For each PerceptionExtension:
     // prepareForObservation() (side-effect seam) runs FIRST, then the
     // idle gate (reproduces observe()==null suppression), then
-    // mount → build → serialize → budget under build isolation.
+    // build → read → budget under build isolation.
     for (final LeonardExtension extension in _extensionRegistry.extensions) {
       if (extension is! PerceptionExtension) continue;
       final PerceptionExtension pp = extension;
@@ -716,12 +716,8 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       try {
         pp.prepareForObservation();
         if (pp.isPerceptionIdle()) continue;
-        _perceptionOwner.unmountRoot();
-        final genesis.Element root = _perceptionOwner.mountRoot(
+        final Map<String, Object?> frag = _perceptionReader.read(
           pp.buildPerception(),
-        );
-        final Map<String, Object?> frag = genesis.serializePerceptionFragment(
-          root,
         );
         final BudgetedJson enc = encodeWithBudget(frag, budgets[ns] ?? 0);
         if (enc.truncated) {
@@ -751,10 +747,9 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   ///
   /// Captures the CURRENT core values without running the policy loop or
   /// taking a screenshot, then projects the core perception tree and every
-  /// non-idle registry extension's perception tree — one shared UTC
-  /// timestamp for all `projectPerceptionTree` calls — repeating the hot
-  /// path's `prepareForObservation` → idle gate → mount/build
-  /// failure-isolation order.
+  /// non-idle registry extension's perception tree through the shared
+  /// [PerceptionReader], under one UTC timestamp, repeating the hot path's
+  /// `prepareForObservation` → idle gate → build failure-isolation order.
   Future<genesis.TreeSnapshot> _buildDiagnosticsTree() async {
     final DateTime projectedAt = DateTime.now().toUtc();
     final FrameworkBusySnapshot busyNow = frameworkBusySnapshot();
@@ -780,8 +775,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       captureScreenshot: null,
       errorCursor: null,
     );
-    _perceptionOwner.unmountRoot();
-    final genesis.Element coreRoot = _perceptionOwner.mountRoot(
+    final genesis.TreeNode core = _perceptionReader.project(
       buildCorePerceptionComponent(
         semantics: coreValues.semantics,
         routes: coreValues.routes,
@@ -791,23 +785,13 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
         screenshot: null,
       ),
     );
-    final genesis.TreeSnapshot core = genesis.projectPerceptionTree(
-      coreRoot,
-      projectedAt: projectedAt,
-    );
-    final List<genesis.TreeNode> children = <genesis.TreeNode>[core.root];
+    final List<genesis.TreeNode> children = <genesis.TreeNode>[core];
     for (final LeonardExtension extension in _extensionRegistry.extensions) {
       if (extension is! PerceptionExtension) continue;
       try {
         extension.prepareForObservation();
         if (extension.isPerceptionIdle()) continue;
-        _perceptionOwner.unmountRoot();
-        final genesis.Element root = _perceptionOwner.mountRoot(
-          extension.buildPerception(),
-        );
-        children.add(
-          genesis.projectPerceptionTree(root, projectedAt: projectedAt).root,
-        );
+        children.add(_perceptionReader.project(extension.buildPerception()));
       } catch (error, stack) {
         developer.log(
           'extension ${extension.namespace} threw during diagnostics: '
@@ -817,7 +801,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       }
     }
     return genesis.TreeSnapshot(
-      contractVersion: core.contractVersion,
+      contractVersion: 1,
       projectedAt: projectedAt,
       root: genesis.TreeNode(
         componentType: 'LeonardObservation',

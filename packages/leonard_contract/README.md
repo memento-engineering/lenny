@@ -8,7 +8,9 @@ Contains:
 
 - `LeonardExtension` / `LeonardTool` — the extension + tool authoring contract.
 - `PerceptionExtension` — the observation mixin
-  (`buildPerception() -> Component`), built on `genesis_perception`.
+  (`buildPerception() -> Component`), built on `genesis_tree`.
+- `PerceptionReader` — reads a component into an observation fragment or a
+  diagnostics tree, and leaves nothing mounted.
 - `ExtensionRegistry` — extension lifecycle dispatch, the handshake manifest,
   and tool merging.
 - `dispatchToolToEnvelope` / `decodeServiceExtensionParams` — VM-service

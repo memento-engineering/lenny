@@ -1,24 +1,26 @@
 library;
 
 import 'package:leonard_flutter/contract.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/data.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 import 'leonard_navigator_observer.dart';
 import 'router_extension.dart';
 
 /// Perception-native build for the router fragment.
 ///
-/// Mirrors dio's `DioPerception`: a [StatelessPerception] whose [build] emits a
-/// `Node('router', …)`. Unlike dio (which reads a plain interceptor model), the
-/// router's state lives in Flutter's Navigator/RouterDelegate, so this reads a
-/// synchronous [RouteSnapshot] through a [PerceptionAnchor] at observation time.
+/// Mirrors dio's `DioPerception`: a [genesis.StatelessComponent] whose [build]
+/// emits a `Node('router', …)`. Unlike dio (which reads a plain interceptor
+/// model), the router's state lives in Flutter's Navigator/RouterDelegate, so
+/// this reads a synchronous [RouteSnapshot] through a [PerceptionAnchor] at
+/// observation time.
 ///
 /// The route stack is the installed [LeonardNavigatorObserver]'s, top last:
 /// `stack` holds the first observer's route names, and `navigators` lists every
 /// installed observer under its label with each route's name and arguments'
 /// type. Without an observer only the current route is known, and the fragment
 /// carries no `stack` member; a missing snapshot carries none either.
-class RouterPerception extends genesis.StatelessPerception {
+class RouterPerception extends genesis.StatelessComponent {
   /// Creates a router perception backed by [_anchor], listing
   /// [navigatorObservers] under `navigators`.
   const RouterPerception(
@@ -32,7 +34,7 @@ class RouterPerception extends genesis.StatelessPerception {
   final List<LeonardNavigatorObserver> navigatorObservers;
 
   @override
-  genesis.Component build(genesis.PerceptionContext ctx) {
+  genesis.Component build(genesis.BuildContext ctx) {
     final RouteSnapshot? snap = _anchor.read();
     // The stack is reported only when an observer kept one; an absent stack
     // says it is unknown, where an empty one would claim a fact.
@@ -41,10 +43,10 @@ class RouterPerception extends genesis.StatelessPerception {
       children: <genesis.Component>[
         genesis.Field('current_route_name', snap?.currentRouteName),
         if (snap != null && snap.stack.isNotEmpty)
-          genesis.Field('stack', snap.stack),
-        genesis.Field('arguments', snap?.arguments),
+          genesis.JsonData('stack', snap.stack),
+        genesis.JsonData('arguments', snap?.arguments),
         if (snap != null && navigatorObservers.isNotEmpty)
-          genesis.Field('navigators', <Object?>[
+          genesis.JsonData('navigators', <Object?>[
             for (final LeonardNavigatorObserver o in navigatorObservers)
               o.toJson(),
           ]),

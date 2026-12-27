@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:leonard_flutter/contract.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
 import 'package:leonard_flutter_test/leonard_flutter_test.dart';
 import 'package:leonard_riverpod/leonard_riverpod.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,12 +28,11 @@ _wired() {
 }
 
 Map<String, Object?> _harvestFragment(RiverpodLeonardExtension extension) {
-  final genesis.PerceptionOwner owner = genesis.PerceptionOwner();
+  final PerceptionReader reader = PerceptionReader();
   try {
-    final genesis.Element root = owner.mountRoot(extension.buildPerception());
-    return genesis.serializePerceptionFragment(root);
+    return reader.read(extension.buildPerception());
   } finally {
-    owner.dispose();
+    reader.dispose();
   }
 }
 

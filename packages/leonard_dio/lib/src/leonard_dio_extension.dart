@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:leonard_flutter/contract.dart';
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/genesis_tree.dart' show Component;
 
 import 'dio_perception.dart';
 import 'dio_tracking_interceptor.dart';

@@ -1,4 +1,3 @@
-import 'package:genesis_perception/genesis_perception.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_native/leonard_native.dart';
 import 'package:test/test.dart';
@@ -40,11 +39,12 @@ FakeNativeBackend _fake() =>
     FakeNativeBackend(snapshotPayload: _populatedSnapshot());
 
 Map<String, Object?> _fragment(NativeExtension ext) {
-  final PerceptionOwner owner = PerceptionOwner();
-  final root = owner.mountRoot(ext.buildPerception());
-  final Map<String, Object?> data = serializePerceptionFragment(root);
-  owner.unmountRoot();
-  return data;
+  final PerceptionReader reader = PerceptionReader();
+  try {
+    return reader.read(ext.buildPerception());
+  } finally {
+    reader.dispose();
+  }
 }
 
 Future<NativeExtension> _initialized(FakeNativeBackend fake) async {

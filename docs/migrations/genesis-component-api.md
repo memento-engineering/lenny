@@ -1,3 +1,5 @@
+> `genesis_perception` has since been retired: see [`genesis-data-renderer.md`](genesis-data-renderer.md).
+
 # Genesis component API migration
 
 Leonard now exposes the canonical Genesis component vocabulary introduced by

@@ -6,7 +6,8 @@ import 'package:leonard_flutter/leonard_flutter.dart';
 import 'package:leonard_flutter/src/observation/observation_request.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/data.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 const String _ext = 'ext.leonard.core.get_stable_observation';
 
@@ -23,6 +24,28 @@ class _ThrowsInBuild extends LeonardExtension with PerceptionExtension {
     throw StateError('boom in buildPerception');
   }
 
+  @override
+  Future<BusyState> busyState() async => BusyState.idle;
+  @override
+  Future<void> onActionExecuted(ExecutedAction action) async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+/// Its fragment holds a value JSON cannot hold.
+class _Undecodable extends LeonardExtension with PerceptionExtension {
+  const _Undecodable();
+  @override
+  String get namespace => 'undecodable';
+  @override
+  List<LeonardTool> get tools => const <LeonardTool>[];
+  @override
+  Future<void> initialize(ExtensionContext ctx) async {}
+  @override
+  genesis.Component buildPerception() => genesis.Node(
+    'undecodable',
+    children: <genesis.Component>[genesis.JsonData('at', DateTime(2020))],
+  );
   @override
   Future<BusyState> busyState() async => BusyState.idle;
   @override
@@ -64,7 +87,7 @@ class _BigFragment extends LeonardExtension with PerceptionExtension {
   genesis.Component buildPerception() => genesis.Node(
     'big',
     children: <genesis.Component>[
-      genesis.Field('payload', List<int>.filled(2000, 7)),
+      genesis.JsonData('payload', List<int>.filled(2000, 7)),
     ],
   );
   @override
@@ -81,6 +104,7 @@ void main() {
     binding = LeonardBinding.ensureInitialized(
       extensions: const <LeonardExtension>[
         _ThrowsInBuild(),
+        _Undecodable(),
         _Healthy(),
         _BigFragment(),
       ],
@@ -114,6 +138,22 @@ void main() {
         expect((extensions['healthy']! as Map<String, Object?>)['ok'], isTrue);
       },
     );
+
+    test('a fragment JSON cannot hold costs only its own extension', () async {
+      if (!kDebugMode) return;
+      await Future<void>.delayed(Duration.zero);
+      final String body = await binding.invokeServiceExtension(
+        _ext,
+        const <String, String>{'actionRelativeBudgetMs': '1'},
+      );
+      final Map<String, Object?> obs =
+          (jsonDecode(body) as Map<String, Object?>)['value']!
+              as Map<String, Object?>;
+      final Map<String, Object?> extensions =
+          obs['extensions']! as Map<String, Object?>;
+      expect((extensions['healthy']! as Map<String, Object?>)['ok'], isTrue);
+      expect(extensions.containsKey('undecodable'), isFalse);
+    });
 
     test(
       'throwing busyState() contributes not-busy via registry guard',
@@ -222,6 +262,39 @@ void main() {
         expect(big['originalBytes'], greaterThan(big['budgetBytes']! as int));
       },
     );
+  });
+
+  group('DiagnosticsIsolation', () {
+    test('a value JSON cannot hold leaves only its own extension out of the '
+        'diagnostics tree', () async {
+      if (!kDebugMode) return;
+      await Future<void>.delayed(Duration.zero);
+      final Map<String, Object?> out =
+          jsonDecode(
+                await binding.invokeServiceExtension(
+                  'ext.leonard.core.get_diagnostics_tree',
+                  const <String, String>{},
+                ),
+              )
+              as Map<String, Object?>;
+      // Untruncated, so an extension missing here was left out by the throw.
+      expect(out['truncated'], isFalse);
+      final genesis.TreeSnapshot snapshot = genesis.TreeSnapshot.fromJson(
+        out['diagnostics_tree']! as Map<String, Object?>,
+      );
+      final List<List<String>> properties = <List<String>>[
+        for (final genesis.TreeNode child in snapshot.root.children)
+          <String>[
+            for (final genesis.DiagnosticsProperty p in child.properties)
+              p.name,
+          ],
+      ];
+      // Core, then the two extensions registered after the one left out.
+      expect(properties, hasLength(3));
+      expect(properties[0], contains('semantics'));
+      expect(properties[1], <String>['ok']);
+      expect(properties[2], <String>['payload']);
+    });
   });
 
   group('DiagnosticsHotPathRegression', () {

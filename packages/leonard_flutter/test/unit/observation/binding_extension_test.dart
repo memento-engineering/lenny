@@ -7,7 +7,8 @@ import 'package:leonard_flutter/src/observation/budgeted_json.dart'
     show kCoreBudgetBytes;
 import 'package:flutter/foundation.dart' hide DiagnosticsProperty;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/data.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 const String _ext = 'ext.leonard.core.get_stable_observation';
 const String _diagExt = 'ext.leonard.core.get_diagnostics_tree';
@@ -130,6 +131,12 @@ Set<String> _propertyNames(genesis.TreeNode node) => <String>{
   for (final genesis.DiagnosticsProperty p in node.properties) p.name,
   for (final genesis.TreeNode c in node.children) ..._propertyNames(c),
 };
+
+/// The id of every node in [node]'s subtree, [node] included.
+List<String> _nodeIds(genesis.TreeNode node) => <String>[
+  node.id,
+  for (final genesis.TreeNode c in node.children) ..._nodeIds(c),
+];
 
 void main() {
   // Plain test() (not testWidgets) — once a Flutter binding is installed
@@ -316,6 +323,23 @@ void main() {
       for (final genesis.TreeNode child in children) {
         expect(_propertyNames(child), isNot(contains('neverEmitted')));
       }
+    });
+
+    test('every id in one diagnostics reply is distinct', () async {
+      if (!kDebugMode) return;
+      await Future<void>.delayed(Duration.zero);
+      final String body = await binding.invokeServiceExtension(
+        _diagExt,
+        const <String, String>{},
+      );
+      final Map<String, Object?> out = jsonDecode(body) as Map<String, Object?>;
+      final genesis.TreeSnapshot snap = genesis.TreeSnapshot.fromJson(
+        (out['diagnostics_tree']! as Map).cast<String, Object?>(),
+      );
+      final List<String> ids = _nodeIds(snap.root);
+      // The root, core and the three extensions that report.
+      expect(ids, hasLength(5));
+      expect(ids.toSet(), hasLength(ids.length));
     });
 
     test('low budget truncates from the tail; root stays decodable', () async {

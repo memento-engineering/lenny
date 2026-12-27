@@ -97,9 +97,8 @@ Leonard's perception layer is built on [**genesis**](https://github.com/memento-
 an open (BSD-3) toolkit for reconcilable trees and runtime perception:
 
 - [**`genesis_tree`**](https://pub.dev/packages/genesis_tree) — the reconcilable tree spine
-  (`Component` / `Element` / `BuildOwner`) that Leonard's observation tree is built on.
-- [**`genesis_perception`**](https://pub.dev/packages/genesis_perception) — the measurement domain
-  over that tree; every `build() → Perception` observation is a genesis perception tree.
+  (`Component` / `Element` / `BuildOwner`) that Leonard's observation tree is built on, and its data
+  renderer (`Node` / `Field` / `JsonData`), which turns that tree into the observation an agent reads.
 
 ## Packages
 

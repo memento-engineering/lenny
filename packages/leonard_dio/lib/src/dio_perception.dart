@@ -1,25 +1,26 @@
 library;
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 
 import 'dio_tracking_interceptor.dart';
 import 'tracked_request.dart';
 
-class DioPerception extends StatelessPerception {
+class DioPerception extends StatelessComponent {
   const DioPerception(this._interceptor, this._clock);
 
   final DioTrackingInterceptor _interceptor;
   final DateTime Function() _clock;
 
   @override
-  Component build(PerceptionContext ctx) {
+  Component build(BuildContext ctx) {
     final DateTime now = _clock();
     final List<TrackedRequest> inFlight = _interceptor.inFlight.values.toList();
     final List<CompletedRequest> recent = _interceptor.recentCompleted;
     return Node(
       'dio',
       children: <Component>[
-        Field('in_flight', <Map<String, Object?>>[
+        JsonData('in_flight', <Map<String, Object?>>[
           for (final TrackedRequest t in inFlight)
             <String, Object?>{
               'id': t.id,
@@ -30,7 +31,7 @@ class DioPerception extends StatelessPerception {
               'est_remaining_ms': _estRemaining(t.elapsedMs(now)),
             },
         ]),
-        Field('recent_completed', <Map<String, Object?>>[
+        JsonData('recent_completed', <Map<String, Object?>>[
           for (final CompletedRequest c in recent) c.toJson(),
         ]),
       ],

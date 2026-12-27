@@ -2,7 +2,8 @@ import 'package:leonard_flutter/leonard_flutter.dart';
 import 'package:leonard_flutter/contract.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/data.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 /// Fixture exercising the connect-time diagnostic
 /// `ext.leonard.core.diagnostics_warnings` from the host.
@@ -42,15 +43,14 @@ class CanonicalFixtureExtension extends LeonardExtension
   Future<void> dispose() async {}
 }
 
-class CanonicalFixturePerception extends genesis.StatelessPerception {
+class CanonicalFixturePerception extends genesis.StatelessComponent {
   const CanonicalFixturePerception({super.key});
 
   @override
-  genesis.Component build(genesis.PerceptionContext context) =>
-      const genesis.Node(
-        'canonical_fixture',
-        children: <genesis.Component>[genesis.Field('host', 'flutter')],
-      );
+  genesis.Component build(genesis.BuildContext context) => const genesis.Node(
+    'canonical_fixture',
+    children: <genesis.Component>[genesis.Field('host', 'flutter')],
+  );
 }
 
 class HitScreen extends StatelessWidget {

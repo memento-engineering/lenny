@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Breaking:** observation trees are built from `genesis_tree` and its data
+  renderer; `genesis_perception` is retired and no longer a dependency.
+  Migration for an extension author: extend `StatelessComponent` and take a
+  `BuildContext` in place of `StatelessPerception` and `PerceptionContext`;
+  import `Node` and `Field` from `package:genesis_tree/data.dart`; put a list
+  or a map in a `JsonData`, because a `Field` now takes only a scalar; and read
+  a component with `PerceptionReader` in place of mounting and serializing it
+  by hand.
+- **Added:** `package:leonard_flutter/contract.dart` exports
+  `PerceptionReader`.
+- **Breaking:** two fields of one name in a `Node` throw a `StateError`, and
+  the extension's fragment is left out. The last one used to win.
 - Fix: cutting a core observation to its byte budget now takes time that grows
   with the number of semantics records, not with its square. A screen with
   about 2,000 records took about two seconds, on the app's own isolate, so the

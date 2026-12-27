@@ -8,7 +8,7 @@ void main() {
   // lenny-oz64: keep this list closed because a model-stack runtime
   // dependency can drag sse_channel into every consumer's resolved graph.
   const Set<String> allowedRuntimeDependencies = <String>{
-    'genesis_perception',
+    'genesis_tree',
     'leonard_contract',
   };
 

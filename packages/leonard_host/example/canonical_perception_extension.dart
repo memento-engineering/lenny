@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_host/leonard_host.dart';
 
@@ -39,11 +40,11 @@ class ExampleExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 }
 
-class ExamplePerception extends StatelessPerception {
+class ExamplePerception extends StatelessComponent {
   const ExamplePerception({super.key});
 
   @override
-  Component build(PerceptionContext context) => const Node(
+  Component build(BuildContext context) => const Node(
     'example',
     children: <Component>[Field('message', 'hello from pure Dart')],
   );

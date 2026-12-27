@@ -1,6 +1,7 @@
 library;
 
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 
 /// Perception-native projection of the binding-assembled core fragment
 /// (PRD §9.2): `semantics`, `routes`, `errors`, `stability`, and the
@@ -10,15 +11,14 @@ import 'package:genesis_perception/genesis_perception.dart';
 /// the response top level, not nested under `extensions.<ns>`. Therefore core
 /// deliberately does NOT flow through the binding's generic extension
 /// observation loop (which emits `extensions.<ns>`). Instead the binding builds
-/// the core [Component] from [buildCorePerceptionComponent] and serializes it
-/// through
-/// this dedicated perception path at the top level.
+/// the core [Component] from [buildCorePerceptionComponent] and reads it with
+/// its `PerceptionReader` at the top level.
 ///
-/// Each [Field] value is assigned verbatim by `serializePerceptionFragment`
-/// (no re-serialization, no transformation), so feeding the SAME already-
-/// computed primitives [CoreFragmentValues] carries yields a fragment that is
-/// deep-equal AND byte-equal (key order preserved) to [CoreFragmentValues.toMap].
-class CorePerception extends StatelessPerception {
+/// Each list and map is a [JsonData], which shows it element by element, and
+/// the screenshot is a [Field]. Values and key order are kept, so feeding the
+/// SAME already-computed primitives [CoreFragmentValues] carries yields a
+/// fragment that is deep-equal AND byte-equal to [CoreFragmentValues.toMap].
+class CorePerception extends StatelessComponent {
   /// Captures the already-computed core primitives so the [Node] is built
   /// from the identical values [CoreFragmentValues] assembles into its map.
   const CorePerception({
@@ -51,14 +51,14 @@ class CorePerception extends StatelessPerception {
   final String? screenshot;
 
   @override
-  Component build(PerceptionContext context) => Node(
+  Component build(BuildContext context) => Node(
     'core',
     children: <Component>[
-      Field('semantics', semantics),
-      Field('routes', routes),
-      Field('route_layers', routeLayers),
-      Field('errors', errors),
-      Field('stability', stability),
+      JsonData('semantics', semantics),
+      JsonData('routes', routes),
+      JsonData('route_layers', routeLayers),
+      JsonData('errors', errors),
+      JsonData('stability', stability),
       if (screenshot != null) Field('screenshot_png_b64', screenshot),
     ],
   );

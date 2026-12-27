@@ -2,7 +2,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_router/leonard_router.dart';
 
 class _TestRoute extends Route<void> {
@@ -33,12 +33,11 @@ List<Map<String, Object?>> _stackOf(LeonardNavigatorObserver observer) =>
     observer.stack.map((ObservedRoute e) => e.toJson()).toList();
 
 Map<String, Object?> _harvest(RouterExtension extension) {
-  final genesis.PerceptionOwner owner = genesis.PerceptionOwner();
+  final PerceptionReader reader = PerceptionReader();
   try {
-    final genesis.Element root = owner.mountRoot(extension.buildPerception());
-    return genesis.serializePerceptionFragment(root);
+    return reader.read(extension.buildPerception());
   } finally {
-    owner.dispose();
+    reader.dispose();
   }
 }
 
