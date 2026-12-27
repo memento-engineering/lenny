@@ -46,6 +46,21 @@ void main() {
       }
     }
   });
+
+  test('the living documents do not name the retired package', () {
+    for (final String path in const <String>[
+      'README.md',
+      'docs/extension_authoring_guide.md',
+      'packages/leonard_contract/README.md',
+      'packages/leonard_tmux/README.md',
+    ]) {
+      expect(
+        File('${root.path}/$path').readAsStringSync(),
+        isNot(contains(_retired)),
+        reason: '$path names $_retired',
+      );
+    }
+  });
 }
 
 /// The folder that holds this package under `packages/`, found by walking up

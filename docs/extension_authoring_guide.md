@@ -10,7 +10,8 @@ Every extension implements `LeonardExtension`. An observing extension also
 mixes in `PerceptionExtension`:
 
 ```dart
-import 'package:genesis_perception/genesis_perception.dart';
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 
 class CounterExtension extends LeonardExtension with PerceptionExtension {
@@ -38,13 +39,13 @@ class CounterExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 }
 
-class CounterPerception extends StatelessPerception {
+class CounterPerception extends StatelessComponent {
   const CounterPerception(this.count, {super.key});
 
   final int count;
 
   @override
-  Component build(PerceptionContext context) => Node(
+  Component build(BuildContext context) => Node(
     'counter',
     children: <Component>[Field('count', count)],
   );
@@ -52,8 +53,16 @@ class CounterPerception extends StatelessPerception {
 ```
 
 `buildPerception()` is synchronous by contract. The host mounts the returned
-`Component`, builds it, and serializes the root beneath
-`extensions.<namespace>`.
+`Component`, builds it, sends what its root `Node` holds beneath
+`extensions.<namespace>`, and takes the tree down again.
+
+A `Field` holds one scalar: null, a string, a number, a bool or an enum. A list
+or a map goes in a `JsonData(name, value)`. Convert a value JSON cannot hold,
+such as a `DateTime`, before you put it in either: it throws, and the host
+leaves the extension's fragment out.
+
+To read a fragment yourself, in a test for example, pass the component to
+`PerceptionReader.read`.
 
 ## Pull-free perception
 
@@ -147,15 +156,16 @@ mixed files so framework types remain unambiguous:
 
 ```dart
 import 'package:flutter/widgets.dart';
-import 'package:genesis_perception/genesis_perception.dart' as genesis;
+import 'package:genesis_tree/data.dart' as genesis;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
-class FlutterAwarePerception extends genesis.StatelessPerception {
+class FlutterAwarePerception extends genesis.StatelessComponent {
   const FlutterAwarePerception(this.flutterElement);
 
   final Element flutterElement;
 
   @override
-  genesis.Component build(genesis.PerceptionContext context) => genesis.Node(
+  genesis.Component build(genesis.BuildContext context) => genesis.Node(
     'flutter_aware',
     children: <genesis.Component>[
       genesis.Field('widget', flutterElement.widget.runtimeType.toString()),
@@ -196,14 +206,18 @@ Runnable examples exercise both hosts:
 
 ## Compatibility
 
-Genesis 0.4 keeps deprecated identity-preserving aliases for the retired tree
+Genesis keeps deprecated identity-preserving aliases for the retired tree
 vocabulary. An existing extension whose override still returns `Seed` remains
 compatible with `PerceptionExtension.buildPerception() -> Component`. New code
 should use `Component`, `Element`, `BuildContext`, and `BuildOwner`; alias
 removal will be a separate migration after consumers have moved.
 
-The migration table and dependency floors are in
-[`migrations/genesis-component-api.md`](migrations/genesis-component-api.md).
+Two migration pages cover older extensions:
+
+- [`migrations/genesis-data-renderer.md`](migrations/genesis-data-renderer.md)
+  moves an extension to `genesis_tree` and its data renderer.
+- [`migrations/genesis-component-api.md`](migrations/genesis-component-api.md)
+  is the earlier move from `Seed` and `Branch` to `Component` and `Element`.
 
 ## Authoring conventions
 
