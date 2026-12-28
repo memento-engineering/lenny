@@ -2,20 +2,27 @@
 
 ## Unreleased
 
+- **Breaking:** an extension builds its perception once, and the host keeps it
+  mounted. `buildPerception()` is called one time, and `prepareForObservation()`
+  and `isPerceptionIdle()` are gone from `PerceptionExtension`.
+  Migration: read state in the component's `build` and not in
+  `buildPerception()`; build `const Fragment()` when there is nothing to show;
+  watch `ObservationTime` for anything read at the moment of the observation;
+  and record a change when it happens.
 - The router shows any route argument as data. A route's `arguments` used to be
   null unless they were a map, and one value JSON cannot hold, such as a
   `DateTime`, left the whole router fragment out. An object is now shown by what
   its `toJson()` returns, a set as a list, and a value that is not data as its
   type name in angle brackets, such as `<DateTime>`.
-- Needs `genesis_tree` 0.7.0-dev.2 or newer.
+- Needs `genesis_tree` 0.7.0-dev.3 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.
   Migration for an extension author: extend `StatelessComponent` and take a
   `BuildContext` in place of `StatelessPerception` and `PerceptionContext`;
   import `Node` and `Field` from `package:genesis_tree/data.dart`; put a list
   or a map in a `JsonData`, because a `Field` now takes only a scalar; and read
-  a component with `PerceptionReader` in place of mounting and serializing it
-  by hand.
+  a component with `ObservationTree` in place of mounting and serializing it by
+  hand.
 - An enum in a route's `arguments` is sent by its name. It could not be encoded
   before, and the router fragment was left out.
 

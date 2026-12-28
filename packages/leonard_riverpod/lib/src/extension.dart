@@ -83,22 +83,6 @@ class RiverpodLeonardExtension extends LeonardExtension
     _initialized = true;
   }
 
-  /// Pre-build side-effect seam (relocated from the retired `observe()`):
-  /// drain the observer's pending updates into the change ring before the
-  /// idle check and build read it. Production always stamped turn 0.
-  @override
-  void prepareForObservation() {
-    if (_initialized) _o.flushPendingAt(0);
-  }
-
-  /// Reproduces the retired `observe() == null` suppression. Evaluated by
-  /// the binding AFTER [prepareForObservation], so `recentChanges()`
-  /// already reflects the just-flushed pending updates — matching the old
-  /// flush-then-null-gate ordering.
-  @override
-  bool isPerceptionIdle() =>
-      !_initialized || (_o.live.isEmpty && _o.recentChanges().isEmpty);
-
   @override
   Future<BusyState> busyState() async => BusyState.idle;
 
@@ -112,5 +96,5 @@ class RiverpodLeonardExtension extends LeonardExtension
   }
 
   @override
-  Component buildPerception() => RiverpodPerception(_o);
+  Component buildPerception() => RiverpodPerception(_o, () => _initialized);
 }

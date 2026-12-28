@@ -5,17 +5,29 @@ import 'package:leonard_router/leonard_router.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
-/// Harvest the router extension's observation fragment via the perception path,
-/// exactly as the binding's single observation loop does.
-Map<String, Object?> _harvest(RouterExtension extension) {
-  final PerceptionReader reader = PerceptionReader();
+/// Reads [extension] once through an [ObservationTree], as a host does. Null when
+/// it shows nothing, and a failure of the test when anything was logged.
+Map<String, Object?>? _harvestOrNull(RouterExtension extension) {
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'router': extension.buildPerception,
+    },
+    log: logged.add,
+  );
   try {
-    return reader.read(extension.buildPerception());
+    final Map<String, Object?>? fragment = tree.read()['router'];
+    expect(logged, isEmpty);
+    return fragment;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
+
+Map<String, Object?> _harvest(RouterExtension extension) =>
+    _harvestOrNull(extension)!;
 
 Widget _app(GlobalKey<NavigatorState> key) => WidgetsApp(
   navigatorKey: key,
@@ -99,18 +111,31 @@ void main() {
       final k = GlobalKey<NavigatorState>();
       await t.pumpWidget(_app(k));
       final p = RouterExtension(navigatorKey: k);
-      expect(p.isPerceptionIdle(), isFalse);
       final f = _harvest(p);
       expect(f['current_route_name'], '/');
       expect(f.containsKey('stack'), isFalse);
     },
   );
 
-  testWidgets('isPerceptionIdle is true when NavigatorState not mounted', (
-    t,
-  ) async {
-    final p = RouterExtension(navigatorKey: GlobalKey<NavigatorState>());
-    expect(p.isPerceptionIdle(), isTrue);
+  testWidgets('the namespace is absent while there is nothing to show and '
+      'present afterwards', (t) async {
+    final k = GlobalKey<NavigatorState>();
+    final p = RouterExtension(navigatorKey: k);
+    final List<String> logged = <String>[];
+    final ObservationTree tree = ObservationTree(
+      sources: <String, genesis.Component Function()>{
+        'router': p.buildPerception,
+      },
+      log: logged.add,
+    );
+    addTearDown(tree.dispose);
+
+    expect(tree.read(), isNot(contains('router')));
+
+    await t.pumpWidget(_app(k));
+
+    expect(tree.read()['router']!['current_route_name'], '/');
+    expect(logged, isEmpty);
   });
 
   testWidgets('navigate pushes named route and reports effective route', (
@@ -303,7 +328,6 @@ void main() {
       navigatorKey: GlobalKey<NavigatorState>(),
       routerDelegate: _FakeDelegate('/checkout/payment'),
     );
-    expect(p.isPerceptionIdle(), isFalse);
     final f = _harvest(p);
     expect(f['current_route_name'], '/checkout/payment');
     expect(f.containsKey('stack'), isFalse);
@@ -330,16 +354,13 @@ void main() {
     expect(f['current_route_name'], '/fallback');
   });
 
-  test(
-    'isPerceptionIdle is true when neither surface yields a route',
-    () async {
-      final p = RouterExtension(
-        navigatorKey: GlobalKey<NavigatorState>(),
-        routerDelegate: _FakeDelegate(null),
-      );
-      expect(p.isPerceptionIdle(), isTrue);
-    },
-  );
+  test('shows nothing when neither surface yields a route', () async {
+    final p = RouterExtension(
+      navigatorKey: GlobalKey<NavigatorState>(),
+      routerDelegate: _FakeDelegate(null),
+    );
+    expect(_harvestOrNull(p), isNull);
+  });
 
   group('route arguments as data', () {
     testWidgets('a DateTime in a map costs only itself', (t) async {

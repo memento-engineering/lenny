@@ -198,6 +198,13 @@ class SemanticsCapture {
 class SemanticsSnapshot {
   const SemanticsSnapshot._(this.nodes, this.routeLayers);
 
+  /// A snapshot of given records, for a test that has no semantics tree.
+  @visibleForTesting
+  const SemanticsSnapshot.forTesting({
+    required this.nodes,
+    this.routeLayers = const <Map<String, Object?>>[],
+  });
+
   /// The snapshot of a capture that found no semantics tree.
   static const SemanticsSnapshot empty = SemanticsSnapshot._(
     <Map<String, Object>>[],

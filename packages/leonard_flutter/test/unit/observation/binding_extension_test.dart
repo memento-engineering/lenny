@@ -15,7 +15,8 @@ const String _ext = 'ext.leonard.core.get_stable_observation';
 const String _diagExt = 'ext.leonard.core.get_diagnostics_tree';
 
 class _ExtensionA extends LeonardExtension with PerceptionExtension {
-  const _ExtensionA();
+  int buildPerceptionCalls = 0;
+
   @override
   String get namespace => 'a';
   @override
@@ -23,10 +24,14 @@ class _ExtensionA extends LeonardExtension with PerceptionExtension {
   @override
   Future<void> initialize(ExtensionContext ctx) async {}
   @override
-  genesis.Component buildPerception() => genesis.Node(
-    'a',
-    children: <genesis.Component>[genesis.Field('extensionA', true)],
-  );
+  genesis.Component buildPerception() {
+    buildPerceptionCalls++;
+    return const genesis.Node(
+      'a',
+      children: <genesis.Component>[genesis.Field('extensionA', true)],
+    );
+  }
+
   @override
   Future<BusyState> busyState() async => BusyState.idle;
   @override
@@ -56,8 +61,8 @@ class _ExtensionB extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 }
 
-/// Perception extension that always reports idle — its fragment/subtree
-/// must be OMITTED from both observation and diagnostics.
+/// Perception extension that has nothing to show — its fragment/subtree must
+/// be OMITTED from both observation and diagnostics.
 class _IdleExtension extends LeonardExtension with PerceptionExtension {
   const _IdleExtension();
   @override
@@ -67,12 +72,7 @@ class _IdleExtension extends LeonardExtension with PerceptionExtension {
   @override
   Future<void> initialize(ExtensionContext ctx) async {}
   @override
-  bool isPerceptionIdle() => true;
-  @override
-  genesis.Component buildPerception() => genesis.Node(
-    'idle_ext',
-    children: <genesis.Component>[genesis.Field('neverEmitted', true)],
-  );
+  genesis.Component buildPerception() => const genesis.Fragment();
   @override
   Future<BusyState> busyState() async => BusyState.idle;
   @override
@@ -169,6 +169,7 @@ void main() {
   // in a process it cannot be torn down (PRD §6.5), so all assertions
   // share one binding via setUpAll.
   late LeonardBinding binding;
+  final _ExtensionA extensionA = _ExtensionA();
   // Scripted clock for the policy loop's `nowMs` so a one-iteration
   // `budget` termination is deterministic. First call returns 0,
   // subsequent calls return values past the action-relative budget.
@@ -181,12 +182,12 @@ void main() {
 
   setUpAll(() {
     binding = LeonardBinding.ensureInitialized(
-      extensions: const <LeonardExtension>[
-        _ExtensionA(),
-        _ExtensionB(),
-        _IdleExtension(),
-        _ThrowingExtension(),
-        _OversizedExtension(),
+      extensions: <LeonardExtension>[
+        extensionA,
+        const _ExtensionB(),
+        const _IdleExtension(),
+        const _ThrowingExtension(),
+        const _OversizedExtension(),
       ],
     )!;
     binding.debugSetPolicyLoopSeamsForTesting(
@@ -317,6 +318,113 @@ void main() {
     });
   });
 
+  group('KeptTree', () {
+    test('ten observations build each perception once', () async {
+      if (!kDebugMode) return;
+      for (int i = 0; i < 10; i++) {
+        final String body = await binding.invokeServiceExtension(
+          _ext,
+          params(),
+        );
+        final Map<String, Object?> obs =
+            (jsonDecode(body) as Map<String, Object?>)['value']!
+                as Map<String, Object?>;
+        expect(
+          (obs['extensions']! as Map<String, Object?>)['a'],
+          <String, Object?>{'extensionA': true},
+        );
+      }
+
+      expect(extensionA.buildPerceptionCalls, 1);
+    });
+
+    test('the screenshot follows stability and the core document holds '
+        'neither', () async {
+      if (!kDebugMode) return;
+      binding.debugSetScreenshotCaptureForTesting(() async => 'AAAA');
+      addTearDown(() => binding.debugSetScreenshotCaptureForTesting(null));
+
+      final String body = await binding.invokeServiceExtension(
+        _ext,
+        <String, String>{...params(), 'includeScreenshot': 'true'},
+      );
+      final Map<String, Object?> obs =
+          (jsonDecode(body) as Map<String, Object?>)['value']!
+              as Map<String, Object?>;
+      expect(obs.keys, <String>[
+        'semantics',
+        'route_layers',
+        'errors',
+        'stability',
+        'screenshot_png_b64',
+        'extensions',
+      ]);
+      expect(obs['screenshot_png_b64'], 'AAAA');
+
+      final PerceptionExtension core =
+          binding.extensionRegistry.extensions.first as PerceptionExtension;
+      expect(core.namespace, 'core');
+      final ObservationTree tree = ObservationTree(
+        sources: <String, genesis.Component Function()>{
+          'core': core.buildPerception,
+        },
+        log: printOnFailure,
+      );
+      addTearDown(tree.dispose);
+      expect(tree.read()['core']!.keys, <String>[
+        'semantics',
+        'route_layers',
+        'errors',
+      ]);
+    });
+
+    test('a screenshot that cannot be taken is left out', () async {
+      if (!kDebugMode) return;
+      binding.debugSetScreenshotCaptureForTesting(() async => null);
+      addTearDown(() => binding.debugSetScreenshotCaptureForTesting(null));
+
+      final String body = await binding.invokeServiceExtension(
+        _ext,
+        <String, String>{...params(), 'includeScreenshot': 'true'},
+      );
+
+      expect(
+        ((jsonDecode(body) as Map<String, Object?>)['value']!
+                as Map<String, Object?>)
+            .keys,
+        isNot(contains('screenshot_png_b64')),
+      );
+    });
+
+    test('two diagnostics replies read one mounted tree', () async {
+      if (!kDebugMode) return;
+      Future<List<String>> childIds() async {
+        final Map<String, Object?> out =
+            jsonDecode(
+                  await binding.invokeServiceExtension(
+                    _diagExt,
+                    const <String, String>{},
+                  ),
+                )
+                as Map<String, Object?>;
+        final genesis.TreeSnapshot snap = genesis.TreeSnapshot.fromJson(
+          (out['diagnostics_tree']! as Map).cast<String, Object?>(),
+        );
+        return <String>[
+          for (final genesis.TreeNode child in snap.root.children) child.id,
+        ];
+      }
+
+      final List<String> first = await childIds();
+      final List<String> second = await childIds();
+
+      // Core, a, b and oversized.
+      expect(first, hasLength(4));
+      expect(second, first);
+      expect(extensionA.buildPerceptionCalls, 1);
+    });
+  });
+
   group('ExtensionOrder', () {
     test(
       'extension fragments preserve registration order under "extensions"',
@@ -387,9 +495,6 @@ void main() {
       expect(_propertyNames(children[1]), contains('extensionA'));
       expect(_propertyNames(children[2]), contains('extensionB'));
       expect(_propertyNames(children[3]), contains('payload'));
-      for (final genesis.TreeNode child in children) {
-        expect(_propertyNames(child), isNot(contains('neverEmitted')));
-      }
     });
 
     test('every id in one diagnostics reply is distinct', () async {

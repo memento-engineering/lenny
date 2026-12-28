@@ -6,17 +6,26 @@ import 'dart:io';
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_flutter_test/leonard_flutter_test.dart';
 import 'package:leonard_riverpod/leonard_riverpod.dart';
+import 'package:leonard_riverpod/src/internals.dart' show StateChange;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
+
+/// Stamps each change with the turn the golden has. The observer itself always
+/// stamps turn 0.
+class _TurnTwoObserver extends LeonardProviderObserver {
+  @override
+  List<StateChange> recentChanges() => <StateChange>[
+    for (final StateChange change in super.recentChanges())
+      StateChange(providerId: change.providerId, atTurn: 2),
+  ];
+}
 
 /// Build an extension whose observer is installed on its container.
-({
-  RiverpodLeonardExtension extension,
-  ProviderContainer container,
-  LeonardProviderObserver observer,
-})
-_wired() {
-  final LeonardProviderObserver observer = LeonardProviderObserver();
+({RiverpodLeonardExtension extension, ProviderContainer container}) _wired([
+  LeonardProviderObserver? given,
+]) {
+  final LeonardProviderObserver observer = given ?? LeonardProviderObserver();
   final ProviderContainer container = ProviderContainer(
     observers: <ProviderObserver>[observer],
   );
@@ -24,17 +33,32 @@ _wired() {
     container: container,
     observer: observer,
   );
-  return (extension: extension, container: container, observer: observer);
+  return (extension: extension, container: container);
 }
 
-Map<String, Object?> _harvestFragment(RiverpodLeonardExtension extension) {
-  final PerceptionReader reader = PerceptionReader();
+/// Reads [extension] once through an [ObservationTree], as a host does. Null when
+/// it shows nothing, and a failure of the test when anything was logged.
+Map<String, Object?>? _harvestFragmentOrNull(
+  RiverpodLeonardExtension extension,
+) {
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'riverpod': extension.buildPerception,
+    },
+    log: logged.add,
+  );
   try {
-    return reader.read(extension.buildPerception());
+    final Map<String, Object?>? fragment = tree.read()['riverpod'];
+    expect(logged, isEmpty);
+    return fragment;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
+
+Map<String, Object?> _harvestFragment(RiverpodLeonardExtension extension) =>
+    _harvestFragmentOrNull(extension)!;
 
 /// Resolve the committed golden regardless of the cwd the runner uses.
 File _goldenFile() {
@@ -69,13 +93,8 @@ void main() {
       );
       // didAddProvider
       expect(w.container.read(counter), 0);
-      // didUpdateProvider -> _pending
+      // didUpdateProvider
       w.container.read(counter.notifier).state = 1;
-
-      // prepareForObservation() flushes _pending into the ring (turn 0),
-      // exactly as the binding does before reading the perception fragment.
-      w.extension.prepareForObservation();
-      expect(w.extension.isPerceptionIdle(), isFalse);
 
       final Map<String, Object?> perceptionFrag = _harvestFragment(w.extension);
       expect(perceptionFrag['invalidatable_providers'], contains('counter'));
@@ -91,36 +110,19 @@ void main() {
     },
   );
 
-  test(
-    'idle state: isPerceptionIdle() is true (binding suppresses the ns)',
-    () async {
-      final w = _wired();
-      addTearDown(w.container.dispose);
-      await w.extension.initialize(ctx());
+  test('idle state: the perception shows nothing', () async {
+    final w = _wired();
+    addTearDown(w.container.dispose);
+    await w.extension.initialize(ctx());
 
-      // No providers read — extension is idle.
-      w.extension.prepareForObservation();
-      expect(
-        w.extension.isPerceptionIdle(),
-        isTrue,
-        reason: 'isPerceptionIdle() must be true when idle',
-      );
-
-      // buildPerception() on an empty observer emits non-null empty-list Fields;
-      // the binding's isPerceptionIdle() gate is what suppresses the riverpod
-      // ns. Document the stable empty shape.
-      final Map<String, Object?> perceptionFrag = _harvestFragment(w.extension);
-      expect(perceptionFrag, <String, Object?>{
-        'invalidatable_providers': <String>[],
-        'recent_state_changes': <Map<String, Object?>>[],
-      });
-    },
-  );
+    // No provider was read.
+    expect(_harvestFragmentOrNull(w.extension), isNull);
+  });
 
   test(
     'golden: perception fragment matches committed riverpod golden',
     () async {
-      final w = _wired();
+      final w = _wired(_TurnTwoObserver());
       addTearDown(w.container.dispose);
       await w.extension.initialize(ctx());
 
@@ -139,13 +141,8 @@ void main() {
       // didAddProvider in declared order -> live map insertion order.
       expect(w.container.read(userListProvider), 0);
       expect(w.container.read(authStateProvider), 0);
-      // didUpdateProvider only on userListProvider -> single pending change.
+      // didUpdateProvider only on userListProvider -> a single change.
       w.container.read(userListProvider.notifier).state = 1;
-
-      // The golden's at_turn:2 is a curated fixture. Production flushes at
-      // turn 0; drive the observer ring directly to stamp the change at turn 2
-      // so the harvested fragment is byte-equivalent to the committed golden.
-      w.observer.flushPendingAt(2);
 
       final Map<String, Object?> perceptionFrag = _harvestFragment(w.extension);
 

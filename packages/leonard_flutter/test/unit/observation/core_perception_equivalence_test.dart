@@ -4,11 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:leonard_flutter/contract.dart';
-import 'package:leonard_flutter/src/observation/core_fragment.dart';
 import 'package:leonard_flutter/src/observation/core_perception.dart';
-import 'package:leonard_flutter/src/observation/stability_metadata.dart';
-import 'package:leonard_flutter/src/observation/observation_request.dart';
 import 'package:leonard_flutter/src/errors/error_ring_buffer.dart';
+import 'package:leonard_flutter/src/semantics/semantics_capture.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
@@ -31,219 +29,119 @@ Map<String, Object?> _loadGolden(String name) =>
     (jsonDecode(_goldenFile(name).readAsStringSync()) as Map)
         .cast<String, Object?>();
 
-/// Read the core perception fragment from a [genesis.Component] via a
-/// throwaway [PerceptionReader], disposed in finally.
-Map<String, Object?> _harvestCoreFragment(genesis.Component component) {
-  final PerceptionReader reader = PerceptionReader();
-  try {
-    return reader.read(component);
-  } finally {
-    reader.dispose();
-  }
+/// Reads what [CorePerception] shows for the given values, from a tree of its
+/// own.
+Map<String, Object?> _coreFragment({
+  required SemanticsSnapshot snapshot,
+  required List<Map<String, Object?>> errors,
+}) {
+  final CoreSemantics semantics = CoreSemantics();
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'core': () => CorePerception(semantics, () => errors),
+    },
+    log: printOnFailure,
+  );
+  addTearDown(tree.dispose);
+  semantics.show(snapshot);
+  return tree.read()['core']!;
 }
 
-/// Core lives at the response TOP LEVEL (not under `extensions`), so the
-/// equivalence wrapper carries the four core keys directly and an empty
-/// `extensions` map on both sides.
-Map<String, Object?> _wrap(Map<String, Object?> coreFrag) => <String, Object?>{
-  'semantics': coreFrag['semantics'] ?? <Object?>[],
-  'route_layers': coreFrag['route_layers'] ?? <Object?>[],
-  'errors': coreFrag['errors'] ?? <Object?>[],
-  'stability': coreFrag['stability'] ?? <String, Object?>{},
-  'extensions': <String, Object?>{},
-};
-
 void main() {
-  test('golden anchor: legacy == perception == core.observation.json', () {
-    // Drive BOTH paths from the golden's EXACT primitives so legacy and
-    // perception are byte-identical to each other AND to the golden. The
-    // golden's stability is a curated fixture
-    // ({"policy":"action_relative","reason":"idle"}) that differs from a live
-    // StabilityMetadata.toJson(); feeding it verbatim lets the golden
-    // assertion cover all three core keys it holds (semantics, errors,
-    // stability), not just two.
+  test('golden anchor: the core shows the semantics and the errors of '
+      'core.observation.json', () {
     final Map<String, Object?> golden = _loadGolden('core');
-    final List<Map<String, Object>> semantics =
-        (golden['semantics'] as List<Object?>)
-            .map((Object? e) => (e as Map).cast<String, Object>())
-            .toList(growable: false);
-    final List<Map<String, Object?>> errors =
-        (golden['errors'] as List<Object?>)
-            .map((Object? e) => (e as Map).cast<String, Object?>())
-            .toList(growable: false);
-    final Map<String, Object?> stability = (golden['stability'] as Map)
-        .cast<String, Object?>();
 
-    final CoreFragmentValues values = CoreFragmentValues(
-      semantics: semantics,
-      errors: errors,
-      stability: stability,
-    );
-
-    final Map<String, Object?> legacy = values.toMap();
-    final Map<String, Object?> perception = _harvestCoreFragment(
-      buildCorePerceptionComponent(
-        semantics: semantics,
-        errors: errors,
-        stability: stability,
+    final Map<String, Object?> core = _coreFragment(
+      snapshot: SemanticsSnapshot.forTesting(
+        nodes: (golden['semantics']! as List<Object?>)
+            .map((Object? e) => (e! as Map).cast<String, Object>())
+            .toList(growable: false),
       ),
+      errors: (golden['errors']! as List<Object?>)
+          .map((Object? e) => (e! as Map).cast<String, Object?>())
+          .toList(growable: false),
     );
 
-    // Legacy vs perception: deep equality on the four core keys.
-    expect(_wrap(perception), equals(_wrap(legacy)));
-
-    // Lock key order: byte-identical JSON encodings.
-    expect(
-      jsonEncode(legacy),
-      equals(jsonEncode(perception)),
-      reason: 'core perception fragment must be byte-identical to legacy',
-    );
-
-    // Golden anchor: both paths reproduce every core key in the golden.
-    for (final String key in const <String>[
-      'semantics',
-      'errors',
-      'stability',
-    ]) {
+    // The golden is a whole reply from before the route layers. Its stability
+    // and its extensions are no part of the core document.
+    const List<String> shared = <String>['semantics', 'errors'];
+    expect(golden.keys.where(shared.contains), shared);
+    expect(core.keys.where(shared.contains), shared);
+    for (final String key in shared) {
       expect(
-        legacy[key],
-        equals(golden[key]),
-        reason: 'legacy core "$key" must match golden',
-      );
-      expect(
-        perception[key],
-        equals(golden[key]),
-        reason: 'perception core "$key" must match golden',
+        jsonEncode(core[key]),
+        jsonEncode(golden[key]),
+        reason: 'core "$key" must match the golden',
       );
     }
   });
 
-  test(
-    'live shape: legacy map seams == perception component (byte-equal)',
-    () async {
-      // Exercise the legacy map path through computeCoreFragmentValues.toMap()
-      // with real seam closures, then drive the perception path from the SAME
-      // computed values. This proves the dual path holds for the production
-      // StabilityMetadata.toJson() shape, not just the curated golden.
-      final List<Map<String, Object>> semanticsSeed = <Map<String, Object>>[
-        <String, Object>{
-          'id': 1,
-          'role': 'button',
-          'label': 'Sign in',
-          'rect': <int>[0, 0, 120, 48],
-        },
-      ];
-      Future<List<Map<String, Object>>> captureSemantics() async =>
-          semanticsSeed;
-      List<ErrorEntry> readErrors() => <ErrorEntry>[
-        ErrorEntry(
-          seq: 1,
-          message: 'boom',
-          frames: const <String>['#0 main'],
-          wallClockOffsetMs: 42,
-        ),
-      ];
-      const StabilityMetadata stability = StabilityMetadata(
-        policy: StabilityPolicy.actionRelative,
-        terminatedBy: TerminatedBy.idle,
-        durationMs: 17,
-        frameworkBusy: <String, Object?>{'transient': 0},
-        extensionsBusy: <ExtensionBusy>[],
-        settled: true,
-      );
-      List<Map<String, Object?>> routeLayersProvider() =>
-          <Map<String, Object?>>[
-            <String, Object?>{'node': 1, 'name': null},
-            <String, Object?>{'node': 2, 'name': 'Alert'},
-          ];
+  test('the core shows semantics, route_layers and errors, in that order', () {
+    const List<Map<String, Object>> nodes = <Map<String, Object>>[
+      <String, Object>{'id': 1, 'role': 'button', 'label': 'Sign in'},
+    ];
+    const List<Map<String, Object?>> layers = <Map<String, Object?>>[
+      <String, Object?>{'node': 1, 'name': null},
+      <String, Object?>{'node': 2, 'name': 'Alert'},
+    ];
+    final List<Map<String, Object?>> errors = <Map<String, Object?>>[
+      ErrorEntry(
+        seq: 1,
+        message: 'boom',
+        frames: const <String>['#0 main'],
+        wallClockOffsetMs: 42,
+      ).toJson(),
+    ];
 
-      // Same computed values feed both the legacy map and the perception path.
-      final CoreFragmentValues values = await computeCoreFragmentValues(
-        captureSemantics: captureSemantics,
-        readErrors: readErrors,
-        stability: stability,
-        includeScreenshot: false,
-        captureScreenshot: null,
-        routeLayersProvider: routeLayersProvider,
-      );
-      final Map<String, Object?> legacy = values.toMap();
-      expect(legacy['route_layers'], routeLayersProvider());
-      final Map<String, Object?> perception = _harvestCoreFragment(
-        buildCorePerceptionComponent(
-          semantics: values.semantics,
-          routeLayers: values.routeLayers,
-          errors: values.errors,
-          stability: values.stability,
-          screenshot: values.screenshot,
-        ),
-      );
+    final Map<String, Object?> core = _coreFragment(
+      snapshot: const SemanticsSnapshot.forTesting(
+        nodes: nodes,
+        routeLayers: layers,
+      ),
+      errors: errors,
+    );
 
-      expect(_wrap(perception), equals(_wrap(legacy)));
-      expect(
-        jsonEncode(legacy),
-        equals(jsonEncode(perception)),
-        reason: 'core perception fragment must be byte-identical to legacy',
-      );
-    },
-  );
+    // As text, so the order of the members counts, at every depth.
+    expect(
+      jsonEncode(core),
+      jsonEncode(<String, Object?>{
+        'semantics': nodes,
+        'route_layers': layers,
+        'errors': errors,
+      }),
+    );
+  });
 
-  test(
-    'screenshot field: included only when captured (collection-if omit)',
-    () async {
-      final List<Map<String, Object>> semanticsSeed = <Map<String, Object>>[];
-      Future<List<Map<String, Object>>> captureSemantics() async =>
-          semanticsSeed;
-      List<ErrorEntry> readErrors() => const <ErrorEntry>[];
-      const StabilityMetadata stability = StabilityMetadata(
-        policy: StabilityPolicy.actionRelative,
-        terminatedBy: TerminatedBy.idle,
-        durationMs: 0,
-        frameworkBusy: <String, Object?>{},
-        extensionsBusy: <ExtensionBusy>[],
-        settled: true,
-      );
+  test('an app that shows nothing gives three empty lists', () {
+    expect(
+      _coreFragment(
+        snapshot: SemanticsSnapshot.empty,
+        errors: const <Map<String, Object?>>[],
+      ),
+      <String, Object?>{
+        'semantics': <Object?>[],
+        'route_layers': <Object?>[],
+        'errors': <Object?>[],
+      },
+    );
+  });
 
-      // With screenshot present.
-      final CoreFragmentValues valuesWith = await computeCoreFragmentValues(
-        captureSemantics: captureSemantics,
-        readErrors: readErrors,
-        stability: stability,
-        includeScreenshot: true,
-        captureScreenshot: () async => 'AAAA',
-      );
-      final Map<String, Object?> legacyWith = valuesWith.toMap();
-      final Map<String, Object?> perceptionWith = _harvestCoreFragment(
-        buildCorePerceptionComponent(
-          semantics: valuesWith.semantics,
-          errors: valuesWith.errors,
-          stability: valuesWith.stability,
-          screenshot: valuesWith.screenshot,
-        ),
-      );
-      expect(legacyWith.containsKey('screenshot_png_b64'), isTrue);
-      expect(perceptionWith.containsKey('screenshot_png_b64'), isTrue);
-      expect(jsonEncode(legacyWith), equals(jsonEncode(perceptionWith)));
+  test('each read shows the errors of its moment', () {
+    final List<Map<String, Object?>> errors = <Map<String, Object?>>[];
+    final ObservationTree tree = ObservationTree(
+      sources: <String, genesis.Component Function()>{
+        'core': () => CorePerception(CoreSemantics(), () => errors),
+      },
+      log: printOnFailure,
+    );
+    addTearDown(tree.dispose);
+    expect(tree.read()['core']!['errors'], isEmpty);
 
-      // Without screenshot — the key must be ABSENT on both sides, not null.
-      final CoreFragmentValues valuesWithout = await computeCoreFragmentValues(
-        captureSemantics: captureSemantics,
-        readErrors: readErrors,
-        stability: stability,
-        includeScreenshot: false,
-        captureScreenshot: null,
-      );
-      final Map<String, Object?> legacyWithout = valuesWithout.toMap();
-      final Map<String, Object?> perceptionWithout = _harvestCoreFragment(
-        buildCorePerceptionComponent(
-          semantics: valuesWithout.semantics,
-          errors: valuesWithout.errors,
-          stability: valuesWithout.stability,
-          screenshot: valuesWithout.screenshot,
-        ),
-      );
-      expect(legacyWithout.containsKey('screenshot_png_b64'), isFalse);
-      expect(perceptionWithout.containsKey('screenshot_png_b64'), isFalse);
-      expect(jsonEncode(legacyWithout), equals(jsonEncode(perceptionWithout)));
-    },
-  );
+    errors.add(<String, Object?>{'message': 'boom'});
+
+    expect(tree.read()['core']!['errors'], <Object?>[
+      <String, Object?>{'message': 'boom'},
+    ]);
+  });
 }

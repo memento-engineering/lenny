@@ -47,9 +47,12 @@ class CanonicalFixturePerception extends genesis.StatelessComponent {
   const CanonicalFixturePerception({super.key});
 
   @override
-  genesis.Component build(genesis.BuildContext context) => const genesis.Node(
+  genesis.Component build(genesis.BuildContext context) => genesis.Node(
     'canonical_fixture',
-    children: <genesis.Component>[genesis.Field('host', 'flutter')],
+    children: <genesis.Component>[
+      const genesis.Field('host', 'flutter'),
+      genesis.Field('observation', context.watch<ObservationTime>().number),
+    ],
   );
 }
 

@@ -15,7 +15,7 @@ import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 
 class CounterExtension extends LeonardExtension with PerceptionExtension {
-  int _count = 0;
+  int count = 0;
 
   @override
   String get namespace => 'counter';
@@ -27,7 +27,7 @@ class CounterExtension extends LeonardExtension with PerceptionExtension {
   Future<void> initialize(ExtensionContext context) async {}
 
   @override
-  Component buildPerception() => CounterPerception(_count);
+  Component buildPerception() => CounterPerception(this);
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -40,29 +40,58 @@ class CounterExtension extends LeonardExtension with PerceptionExtension {
 }
 
 class CounterPerception extends StatelessComponent {
-  const CounterPerception(this.count, {super.key});
+  const CounterPerception(this.extension, {super.key});
 
-  final int count;
+  final CounterExtension extension;
 
   @override
-  Component build(BuildContext context) => Node(
-    'counter',
-    children: <Component>[Field('count', count)],
-  );
+  Component build(BuildContext context) {
+    context.watch<ObservationTime>();
+    return Node(
+      'counter',
+      children: <Component>[Field('count', extension.count)],
+    );
+  }
 }
 ```
 
-`buildPerception()` is synchronous by contract. The host mounts the returned
-`Component`, builds it, sends what its root `Node` holds beneath
-`extensions.<namespace>`, and takes the tree down again.
+`PerceptionExtension` has one member, `buildPerception()`, and it is synchronous
+by contract. The host calls it once, after `initialize()`, and keeps the
+returned `Component` mounted. At each observation it sends what the component's
+root `Node` holds beneath `extensions.<namespace>`. Three rules follow:
+
+1. The component is built once and stays mounted. Read state in the component's
+   `build`, not in `buildPerception()`, and hand the component the object that
+   holds the state, not a value taken from it. A `State` in the component lasts
+   from one observation to the next.
+2. An extension with nothing to show builds `const Fragment()`. The host then
+   leaves its namespace out, and the namespace is back as soon as the component
+   builds a `Node` again.
+3. A value that depends on the moment of the read comes from
+   `context.watch<ObservationTime>()`, which gives the `number` and the `moment`
+   of the observation. A component that watches it is built once for each
+   observation. So a component that reads a plain field, which tells nobody when
+   it changes, watches it too, as the one above does. A component that watches a
+   notifier of its own needs no clock and is built only when that changes.
 
 A `Field` holds one scalar: null, a string, a number, a bool or an enum. A list
 or a map goes in a `JsonData(name, value)`. Convert a value JSON cannot hold,
 such as a `DateTime`, before you put it in either: it throws, and the host
 leaves the extension's fragment out.
 
-To read a fragment yourself, in a test for example, pass the component to
-`PerceptionReader.read`.
+To read a fragment yourself, in a test for example, mount the extension in an
+`ObservationTree`, which is what both hosts use:
+
+```dart
+final tree = ObservationTree(
+  sources: {'counter': extension.buildPerception},
+  log: print,
+);
+print(tree.read()['counter']); // {count: 0}
+extension.count = 1;
+print(tree.read()['counter']); // {count: 1}
+tree.dispose();
+```
 
 ## Pull-free perception
 
@@ -81,30 +110,43 @@ class ProcessExtension extends LeonardExtension with PerceptionExtension {
   }
 
   @override
-  bool isPerceptionIdle() => _latest == null;
-
-  @override
-  Component buildPerception() => ProcessPerception(_latest!);
+  Component buildPerception() => ProcessPerception(() => _latest);
 
   @override
   Future<void> dispose() async => _subscription?.cancel();
 
   // namespace, tools, busyState, and onActionExecuted omitted.
 }
+
+class ProcessPerception extends StatelessComponent {
+  const ProcessPerception(this.latest, {super.key});
+
+  final ProcessSnapshot? Function() latest;
+
+  @override
+  Component build(BuildContext context) {
+    context.watch<ObservationTime>();
+    final snapshot = latest();
+    if (snapshot == null) return const Fragment();
+    return Node(
+      'process',
+      children: <Component>[Field('pid', snapshot.pid)],
+    );
+  }
+}
 ```
 
-Use the observation hooks for distinct responsibilities:
+Each part has one job:
 
 - `initialize()` starts watchers, subscriptions, and polling loops.
-- `prepareForObservation()` synchronously publishes already-buffered changes
-  immediately before the idle check and build. It is the only pre-build
-  side-effect seam.
-- `isPerceptionIdle()` suppresses the namespace when there is no useful
-  fragment.
-- `buildPerception()` synchronously reads the current in-memory snapshot.
+- The watcher records a change when it happens. Nothing is left over for the
+  moment of an observation, because no hook runs before one.
+- `buildPerception()` hands over the component, once.
+- The component's `build` synchronously reads the current in-memory snapshot, or
+  builds `const Fragment()` when there is none.
 
-The Riverpod extension uses `prepareForObservation()` to drain pending observer
-changes. The tmux and native extensions update their cached snapshots from
+The Riverpod extension's observer records a provider change when the container
+reports it. The tmux and native extensions update their cached snapshots from
 watchers started by `initialize()`. None of them gathers during build.
 
 ## Tools and busy state
@@ -213,8 +255,10 @@ compatible with `PerceptionExtension.buildPerception() -> Component`. New code
 should use `Component`, `Element`, `BuildContext`, and `BuildOwner`; alias
 removal will be a separate migration after consumers have moved.
 
-Two migration pages cover older extensions:
+Three migration pages cover older extensions:
 
+- [`migrations/kept-mounted-observations.md`](migrations/kept-mounted-observations.md)
+  moves an extension to the component that is built once and stays mounted.
 - [`migrations/genesis-data-renderer.md`](migrations/genesis-data-renderer.md)
   moves an extension to `genesis_tree` and its data renderer.
 - [`migrations/genesis-component-api.md`](migrations/genesis-component-api.md)
@@ -236,7 +280,7 @@ host: 1,024 bytes, with 2,048 for all of that host's extensions together, so
 shares shrink as extensions are added. A fragment over its share is replaced by
 a mark that holds only its size. Aggregate large state, omit irrelevant
 payloads, and expose tools for detail instead of returning an unbounded tree.
-Use `isPerceptionIdle()` when the namespace has nothing useful to contribute.
+Build `const Fragment()` when the namespace has nothing useful to contribute.
 
 `onActionExecuted()` receives the fully qualified tool name after any tool
 runs. Use it to invalidate caches or stage watcher work, not to perform hidden
@@ -248,17 +292,24 @@ The repository's extensions are worked examples of the contract:
 
 - `leonard_router` projects a synchronous route snapshot and contributes the
   `router.navigate` tool.
-- `leonard_riverpod` observes provider changes out of band and drains pending
-  records in `prepareForObservation()`.
+- `leonard_riverpod` observes provider changes out of band and records each one
+  when it happens.
 - `leonard_dio` tracks requests through an interceptor and reports busy while
   requests are in flight.
 - `leonard_tmux` and `leonard_native` watch external processes and cache their
   latest snapshots before build.
 
+Each of them watches `ObservationTime` and builds `const Fragment()` while it has
+nothing to show.
+
 ## Anti-patterns
 
 Do not subclass or replace `LeonardBinding` from an extension. The binding owns
 Flutter's binding slot and composes extensions through registration.
+
+Do not read state in `buildPerception()`. It is called once, so a value read
+there is read once: `CounterPerception(count)` shows the first count at every
+observation. Read the value in the component's `build`.
 
 Do not perform file, network, process, platform, or widget-tree traversal from
 `build()` or `buildPerception()`. Move it to a watcher, listener, frame hook, or
@@ -311,8 +362,21 @@ the cached records; it does not traverse `WidgetsBinding.instance.rootElement`.
 
 ## Failure behavior
 
-Hosts isolate observation failures per extension. Throwing from one extension's
-build omits that fragment without aborting its siblings. Tool calls should catch
-expected operational errors and return `ToolResult(ok: false, error: ...)`.
+Hosts isolate observation failures per extension, and each failure is logged.
+
+An error anywhere in an extension's component, however deep, leaves its whole
+fragment out of that observation. Two children of one name in a `Node` count as
+such an error. The other extensions are sent as usual, and an earlier fragment is
+never sent in place of the missing one. The component is mounted fresh at the
+next observation, so its `State` starts over. An error that lasts is logged at
+every observation.
+
+Two failures differ. A fragment that holds a NaN or an infinity is left out, but
+its component stays mounted and keeps its `State`. An extension whose
+`buildPerception()` itself throws is left out of every observation, because it is
+not called again.
+
+Tool calls should catch expected operational errors and return
+`ToolResult(ok: false, error: ...)`.
 Always release subscriptions, clients, and other lifecycle-owned resources from
 `dispose()`.

@@ -5,19 +5,31 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_router/leonard_router.dart';
 
-/// Harvest the router extension's observation fragment via the perception path,
-/// exactly as the binding's single observation loop does.
-Map<String, Object?> _harvest(RouterExtension extension) {
-  final PerceptionReader reader = PerceptionReader();
+/// Reads [extension] once through an [ObservationTree], as a host does. Null when
+/// it shows nothing, and a failure of the test when anything was logged.
+Map<String, Object?>? _harvestOrNull(RouterExtension extension) {
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'router': extension.buildPerception,
+    },
+    log: logged.add,
+  );
   try {
-    return reader.read(extension.buildPerception());
+    final Map<String, Object?>? fragment = tree.read()['router'];
+    expect(logged, isEmpty);
+    return fragment;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
+
+Map<String, Object?> _harvest(RouterExtension extension) =>
+    _harvestOrNull(extension)!;
 
 class _ItemArgs {
   const _ItemArgs();
@@ -181,7 +193,7 @@ void main() {
 
     expect(o.stack, hasLength(2));
     expect(o.stack.last.name, 'MaterialPageRoute<void>');
-    expect(p.isPerceptionIdle(), isTrue);
+    expect(_harvestOrNull(p), isNull);
     expect(p.readSnapshot(), isNull);
   });
 
@@ -201,7 +213,7 @@ void main() {
     );
 
     expect(o.stack, hasLength(1));
-    expect(p.isPerceptionIdle(), isTrue);
+    expect(_harvestOrNull(p), isNull);
     expect(p.readSnapshot(), isNull);
   });
 }

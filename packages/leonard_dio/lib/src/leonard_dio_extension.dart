@@ -41,10 +41,6 @@ class LeonardDioExtension extends LeonardExtension with PerceptionExtension {
   int _estRemaining(int elapsedMs) => elapsedMs >= 600 ? 100 : 600 - elapsedMs;
 
   @override
-  bool isPerceptionIdle() =>
-      _interceptor.inFlight.isEmpty && _interceptor.recentCompleted.isEmpty;
-
-  @override
   Future<BusyState> busyState() async {
     if (_interceptor.inFlight.isEmpty) return BusyState.idle;
     final n = _interceptor.inFlight.length;

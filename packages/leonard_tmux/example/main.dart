@@ -25,10 +25,16 @@ Future<void> main() async {
     socket: socket,
   );
   final ext = TmuxExtension(client);
+  ObservationTree? tree;
 
   try {
     // initialize() starts the watcher and seeds the first live snapshot.
     await ext.initialize(ExtensionContext(namespace: 'tmux'));
+    // A host mounts the perception once and reads it for each observation.
+    final kept = tree = ObservationTree(
+      sources: {'tmux': ext.buildPerception},
+      log: stderr.writeln,
+    );
 
     final newSession = ext.tools.firstWhere((t) => t.name == 'new_session');
     final created = await newSession.call(<String, Object?>{'name': 'demo'});
@@ -36,7 +42,7 @@ Future<void> main() async {
     stdout.writeln('created session "demo" -> pane $paneId\n');
 
     stdout.writeln('=== observation 1 (fresh session) ===');
-    _printFragment(ext);
+    _printFragment(kept);
 
     final sendKeys = ext.tools.firstWhere((t) => t.name == 'send_keys');
     stdout.writeln('\n>> send_keys: echo leonard-was-here');
@@ -48,12 +54,13 @@ Future<void> main() async {
     await ext.refreshNow();
 
     stdout.writeln('\n=== observation 2 (after send_keys) ===');
-    _printFragment(ext);
+    _printFragment(kept);
 
     stdout.writeln(
       '\ntools contributed: ${ext.tools.map((t) => t.name).toList()}',
     );
   } finally {
+    tree?.dispose();
     await ext.dispose();
     await client.killServer();
     stdout.writeln(
@@ -70,12 +77,6 @@ bool _tmuxPresent() {
   }
 }
 
-void _printFragment(TmuxExtension ext) {
-  final reader = PerceptionReader();
-  try {
-    final data = reader.read(ext.buildPerception());
-    stdout.writeln(const JsonEncoder.withIndent('  ').convert(data));
-  } finally {
-    reader.dispose();
-  }
-}
+void _printFragment(ObservationTree tree) => stdout.writeln(
+  const JsonEncoder.withIndent('  ').convert(tree.read()['tmux']),
+);

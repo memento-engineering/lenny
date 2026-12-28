@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking:** an extension builds its perception once, and the host keeps it
+  mounted. `buildPerception()` is called one time, and `prepareForObservation()`
+  and `isPerceptionIdle()` are gone from `PerceptionExtension`.
+  Migration: read state in the component's `build` and not in
+  `buildPerception()`; build `const Fragment()` when there is nothing to show;
+  watch `ObservationTime` for anything read at the moment of the observation;
+  and record a change when it happens.
+  `package:leonard_flutter/contract.dart` exports `ObservationTree`,
+  `ObservationClock` and `ObservationTime`. `PerceptionReader` is gone: read a
+  component through an `ObservationTree`.
 - **Breaking:** the core observation no longer carries `routes`, deprecated
   since 0.4.4-dev.1. `route_layers` says which routes are on screen, and an
   app's route names come from a navigation extension such as `leonard_router`.
@@ -14,17 +24,15 @@
   `extension/devtools/build/` with `tool/build_devtools_extension.sh`, commit
   it, and delete this entry. The panel holds its own compiled copy of the
   agent, and one built before the change above does not cut an observation.
-- Needs `genesis_tree` 0.7.0-dev.2 or newer.
+- Needs `genesis_tree` 0.7.0-dev.3 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.
   Migration for an extension author: extend `StatelessComponent` and take a
   `BuildContext` in place of `StatelessPerception` and `PerceptionContext`;
   import `Node` and `Field` from `package:genesis_tree/data.dart`; put a list
   or a map in a `JsonData`, because a `Field` now takes only a scalar; and read
-  a component with `PerceptionReader` in place of mounting and serializing it
-  by hand.
-- **Added:** `package:leonard_flutter/contract.dart` exports
-  `PerceptionReader`.
+  a component with `ObservationTree` in place of mounting and serializing it by
+  hand.
 - **Breaking:** two fields of one name in a `Node` throw a `StateError`, and
   the extension's fragment is left out. The last one used to win.
 

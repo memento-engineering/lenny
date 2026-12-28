@@ -9,15 +9,20 @@ Contains:
 - `LeonardExtension` / `LeonardTool` — the extension + tool authoring contract.
 - `PerceptionExtension` — the observation mixin
   (`buildPerception() -> Component`), built on `genesis_tree`.
-- `PerceptionReader` — reads a component into an observation fragment or a
-  diagnostics tree, and leaves nothing mounted.
+- `ObservationTree` — keeps the components of a host's extensions mounted and
+  reads each into an observation fragment or a diagnostics tree.
+  `ObservationClock` and `ObservationTime` tell a component which observation is
+  being made, and when.
 - `ExtensionRegistry` — extension lifecycle dispatch, the handshake manifest,
   and tool merging.
 - `dispatchToolToEnvelope` / `decodeServiceExtensionParams` — VM-service
   dispatch helpers.
 
-Perception is pull-free: `buildPerception()` is a **synchronous** read of state
-kept current by an out-of-band watcher — never make it async.
+A host calls `buildPerception()` once and keeps the component mounted. The
+component's `build` is a **synchronous** read of state kept current by an
+out-of-band watcher — never make it async. It builds `const Fragment()` when there
+is nothing to show, and it watches `ObservationTime` to be built at each
+observation.
 
 ```dart
 class ExampleExtension extends LeonardExtension with PerceptionExtension {

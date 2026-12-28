@@ -2,6 +2,7 @@ import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_riverpod/leonard_riverpod.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 /// Build an extension whose observer is installed on its container.
 ({RiverpodLeonardExtension extension, ProviderContainer container}) wired() {
@@ -14,17 +15,27 @@ import 'package:flutter_test/flutter_test.dart';
   return (extension: extension, container: container);
 }
 
-/// Drive the extension's observation exactly as the binding's single loop does:
-/// prepareForObservation() (flush), then harvest the perception fragment.
-Map<String, Object?> harvest(RiverpodLeonardExtension extension) {
-  extension.prepareForObservation();
-  final PerceptionReader reader = PerceptionReader();
+/// Reads [extension] once through an [ObservationTree], as a host does. Null when
+/// it shows nothing, and a failure of the test when anything was logged.
+Map<String, Object?>? harvestOrNull(RiverpodLeonardExtension extension) {
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'riverpod': extension.buildPerception,
+    },
+    log: logged.add,
+  );
   try {
-    return reader.read(extension.buildPerception());
+    final Map<String, Object?>? fragment = tree.read()['riverpod'];
+    expect(logged, isEmpty);
+    return fragment;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
+
+Map<String, Object?> harvest(RiverpodLeonardExtension extension) =>
+    harvestOrNull(extension)!;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,20 +56,53 @@ void main() {
     expect(w.extension.tools.single.description, contains('provider_id'));
   });
 
-  test('isPerceptionIdle before initialize is true', () async {
+  test('shows nothing before initialize, though a provider is live', () async {
+    final counter = StateProvider<int>((r) => 0, name: 'counter');
     final w = wired();
     addTearDown(w.container.dispose);
-    w.extension.prepareForObservation();
-    expect(w.extension.isPerceptionIdle(), isTrue);
+    expect(w.container.read(counter), 0);
+    expect(harvestOrNull(w.extension), isNull);
+
+    await w.extension.initialize(ctx());
+    expect(harvest(w.extension)['invalidatable_providers'], <String>[
+      'counter',
+    ]);
   });
 
-  test('isPerceptionIdle is true when container is empty', () async {
+  test('shows nothing when the container is empty', () async {
     final w = wired();
     addTearDown(w.container.dispose);
     await w.extension.initialize(ctx());
-    w.extension.prepareForObservation();
-    expect(w.extension.isPerceptionIdle(), isTrue);
+    expect(harvestOrNull(w.extension), isNull);
   });
+
+  test(
+    'a provider change is in recent_state_changes at the next read',
+    () async {
+      final counter = StateProvider<int>((r) => 0, name: 'counter');
+      final w = wired();
+      addTearDown(w.container.dispose);
+      await w.extension.initialize(ctx());
+      expect(w.container.read(counter), 0);
+      final List<String> logged = <String>[];
+      final ObservationTree tree = ObservationTree(
+        sources: <String, genesis.Component Function()>{
+          'riverpod': w.extension.buildPerception,
+        },
+        log: logged.add,
+      );
+      addTearDown(tree.dispose);
+
+      expect(tree.read()['riverpod']!['recent_state_changes'], isEmpty);
+
+      w.container.read(counter.notifier).state = 1;
+
+      expect(tree.read()['riverpod']!['recent_state_changes'], <Object?>[
+        <String, Object?>{'provider_id': 'counter', 'at_turn': 0},
+      ]);
+      expect(logged, isEmpty);
+    },
+  );
 
   test('lists live providers, records change, and tool invalidates', () async {
     final counter = StateProvider<int>((r) => 0, name: 'counter');
@@ -70,12 +114,9 @@ void main() {
     // Trigger didUpdateProvider.
     w.container.read(counter.notifier).state = 1;
 
-    w.extension.prepareForObservation();
-    expect(w.extension.isPerceptionIdle(), isFalse);
     final frag = harvest(w.extension);
     expect(frag['invalidatable_providers'], contains('counter'));
     final ch = frag['recent_state_changes'] as List;
-    // prepareForObservation() stamps the flush at turn 0 (production default).
     expect(
       ch.any(
         (e) => (e as Map)['provider_id'] == 'counter' && e['at_turn'] == 0,
@@ -108,9 +149,11 @@ void main() {
   });
 
   test('busyState idle + onActionExecuted no-op + dispose clears', () async {
+    final counter = StateProvider<int>((r) => 0, name: 'counter');
     final w = wired();
     addTearDown(w.container.dispose);
     await w.extension.initialize(ctx());
+    expect(w.container.read(counter), 0);
     expect((await w.extension.busyState()).isBusy, isFalse);
     await w.extension.onActionExecuted(
       const ExecutedAction(
@@ -120,7 +163,7 @@ void main() {
       ),
     );
     await w.extension.dispose();
-    w.extension.prepareForObservation();
-    expect(w.extension.isPerceptionIdle(), isTrue);
+    expect(harvestOrNull(w.extension), isNull);
+    expect(w.extension.observer.live, isEmpty);
   });
 }

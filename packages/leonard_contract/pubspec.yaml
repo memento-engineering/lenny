@@ -10,7 +10,7 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
-  genesis_tree: ^0.7.0-dev.2
+  genesis_tree: ^0.7.0-dev.3
   meta: ^1.16.0
 
 dev_dependencies:

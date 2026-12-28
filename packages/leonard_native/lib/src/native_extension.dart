@@ -3,9 +3,9 @@
 /// A stateful, self-watching extension — the same shape as `TmuxExtension` and
 /// the Flutter reference extensions: [initialize] connects the [NativeBackend]
 /// and subscribes to its [NativeBackend.watch] poll loop, keeping a live
-/// [NativeSnapshot] current, so [buildPerception] reads it **synchronously**
-/// (the pull-free build invariant). There is no async work at observation
-/// time; the async I/O lives
+/// [NativeSnapshot] current, so the mounted perception reads it
+/// **synchronously** at each observation (the pull-free build invariant).
+/// There is no async work at observation time; the async I/O lives
 /// behind the backend seam. Tools (`tap`, `enter_text`, `press`, `swipe`)
 /// resolve a selector and act through the backend, then refresh the snapshot so
 /// the next observation reflects the action promptly.
@@ -13,7 +13,7 @@ library;
 
 import 'dart:async';
 
-import 'package:genesis_tree/genesis_tree.dart' show Component;
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 
 import 'native_backend.dart';
@@ -58,16 +58,8 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
     _live = await backend.snapshot();
   }
 
-  /// Pre-build seam: a no-op. The watcher keeps [_live] current out-of-band,
-  /// so observation is a pure synchronous read.
   @override
-  void prepareForObservation() {}
-
-  @override
-  bool isPerceptionIdle() => _live == null;
-
-  @override
-  Component buildPerception() => NativePerception(_live!);
+  Component buildPerception() => _LivePerception(this);
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -111,6 +103,21 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
       rect: (args['rect'] as List?)?.cast<int>(),
     );
     return backend.resolve(sel, _live);
+  }
+}
+
+/// Shows the snapshot the watcher holds at each observation, and nothing while
+/// there is none.
+class _LivePerception extends StatelessComponent {
+  const _LivePerception(this._ext);
+
+  final NativeExtension _ext;
+
+  @override
+  Component build(BuildContext context) {
+    context.watch<ObservationTime>();
+    final NativeSnapshot? live = _ext._live;
+    return live == null ? const Fragment() : NativePerception(live);
   }
 }
 

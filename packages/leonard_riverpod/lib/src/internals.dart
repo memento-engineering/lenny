@@ -50,31 +50,20 @@ class LeonardProviderObserver extends ProviderObserver {
   final Map<String, ProviderBase<Object?>> _live =
       <String, ProviderBase<Object?>>{};
   final _Ring<StateChange> _changes;
-  final List<String> _pending = <String>[];
 
   /// Read-only view of currently-live providers, keyed by provider id.
   Map<String, ProviderBase<Object?>> get live =>
       Map<String, ProviderBase<Object?>>.unmodifiable(_live);
 
-  /// Drain provider-update notifications recorded since the last call,
-  /// stamping each with [atTurn] and appending into the ring buffer.
-  /// Called by the extension from `prepareForObservation()` (production
-  /// stamps turn 0) before each perception build reads the ring.
-  void flushPendingAt(int atTurn) {
-    for (final id in _pending) {
-      _changes.add(StateChange(providerId: id, atTurn: atTurn));
-    }
-    _pending.clear();
-  }
-
-  /// Snapshot (oldest-first) of recent state changes.
+  /// Snapshot (oldest-first) of recent state changes. A change is in it from
+  /// the moment the container reports it. The observer knows no turns, so each
+  /// is stamped with turn 0.
   List<StateChange> recentChanges() => _changes.snapshot();
 
   /// Reset all internal tracking.
   void clear() {
     _live.clear();
     _changes.clear();
-    _pending.clear();
   }
 
   @override
@@ -101,6 +90,6 @@ class LeonardProviderObserver extends ProviderObserver {
     Object? newValue,
     ProviderContainer container,
   ) {
-    _pending.add(providerIdOf(provider));
+    _changes.add(StateChange(providerId: providerIdOf(provider), atTurn: 0));
   }
 }

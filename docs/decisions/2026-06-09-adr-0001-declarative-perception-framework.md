@@ -13,6 +13,7 @@ register:
   updates: []
   obsoleted-by: null
   updated-by:
+    - an-extension-builds-its-perception-once
     - the-app-sends-an-observation-whole-and-the-agent-cuts-it
   bead: null
   legacy-id: "ADR-0001"

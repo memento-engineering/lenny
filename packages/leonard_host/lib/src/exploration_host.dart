@@ -14,6 +14,10 @@ import 'package:leonard_contract/leonard_contract.dart';
 /// `PerceptionExtension` contributes its `extensions.<namespace>` fragment,
 /// which is the whole observation for a non-Flutter target.
 ///
+/// The host builds each perception once, when its extensions have initialized,
+/// and keeps them mounted in one [ObservationTree] for the life of the
+/// process: the VM-service extensions that read the tree last as long.
+///
 /// Registers, via `dart:developer`:
 ///   * `ext.leonard.core.handshake` — protocol version + tool manifest
 ///   * `ext.leonard.core.get_stable_observation` —
@@ -42,7 +46,7 @@ class ExplorationHost {
   final String _protocolVersion;
   final void Function(String) _log;
   final ExtensionRegistry _registry;
-  Map<String, LeonardTool>? _tools;
+  Future<_Prepared>? _prepared;
 
   static void _noop(String _) {}
 
@@ -50,7 +54,7 @@ class ExplorationHost {
   /// `ext.leonard.*` VM-service extension. Call once, after the VM
   /// service is up.
   Future<void> install() async {
-    final Map<String, LeonardTool> tools = await _prepare();
+    final Map<String, LeonardTool> tools = (await _prepare()).tools;
 
     developer.registerExtension('$kLeonardExtensionPrefix.core.handshake', (
       _,
@@ -103,35 +107,16 @@ class ExplorationHost {
   /// The `core.get_stable_observation` response body (JSON string),
   /// `{type: Observation, value: {extensions: {<ns>: <fragment>}}}`.
   ///
-  /// Mirrors the Flutter binding's single observation loop: per
-  /// [PerceptionExtension], `prepareForObservation()` runs first, then the
-  /// idle gate, then [PerceptionReader.read] of what `buildPerception()`
-  /// returns. A tools-only extension (no [PerceptionExtension] mixin)
-  /// contributes no fragment, and neither does one that throws, for example
-  /// because its perception holds a value JSON cannot hold.
+  /// One [ObservationTree.read] of the kept tree. A tools-only extension (no
+  /// [PerceptionExtension] mixin) contributes no fragment, and neither does one
+  /// that shows nothing. One that fails, and one whose fragment JSON
+  /// cannot hold because it has a NaN or an infinity, is logged and left out,
+  /// and costs the others nothing.
   Future<String> observationJson() async {
-    await _prepare();
-    final Map<String, Object?> extensions = <String, Object?>{};
-    final PerceptionReader reader = PerceptionReader();
-    try {
-      for (final LeonardExtension ext in _registry.extensions) {
-        if (ext is! PerceptionExtension) continue;
-        final PerceptionExtension pp = ext;
-        final String ns = ext.namespace;
-        try {
-          pp.prepareForObservation();
-          if (pp.isPerceptionIdle()) continue;
-          extensions[ns] = reader.read(pp.buildPerception());
-        } catch (err, st) {
-          _log('extension $ns threw during observation: $err\n$st');
-        }
-      }
-    } finally {
-      reader.dispose();
-    }
+    final ObservationTree tree = (await _prepare()).tree;
     return jsonEncode(<String, Object?>{
       'type': 'Observation',
-      'value': <String, Object?>{'extensions': extensions},
+      'value': <String, Object?>{'extensions': tree.read()},
     });
   }
 
@@ -143,7 +128,7 @@ class ExplorationHost {
     String fqName,
     Map<String, String> params,
   ) async {
-    final Map<String, LeonardTool> tools = await _prepare();
+    final Map<String, LeonardTool> tools = (await _prepare()).tools;
     final LeonardTool? tool = tools[fqName];
     if (tool == null) {
       throw ArgumentError.value(fqName, 'fqName', 'unknown tool');
@@ -151,12 +136,25 @@ class ExplorationHost {
     return dispatchToolToEnvelope(tool, decodeServiceExtensionParams(params));
   }
 
-  /// Run extension `initialize` once and finalize the merged tool set.
-  /// Idempotent — safe to call from every public entrypoint.
-  Future<Map<String, LeonardTool>> _prepare() async {
-    final Map<String, LeonardTool>? cached = _tools;
-    if (cached != null) return cached;
+  /// Run extension `initialize` once, finalize the merged tool set and mount
+  /// the tree. Idempotent — safe to call from every public entrypoint, also
+  /// when two of them are called at once: both wait for the same start.
+  Future<_Prepared> _prepare() => _prepared ??= _start();
+
+  Future<_Prepared> _start() async {
     await _registry.initializeAll();
-    return _tools = _registry.mergedTools();
+    final Map<String, LeonardTool> tools = _registry.mergedTools();
+    // After initialize, which sets up the state a perception reads.
+    final ObservationTree tree = ObservationTree(
+      sources: {
+        for (final LeonardExtension e in _registry.extensions)
+          if (e is PerceptionExtension) e.namespace: e.buildPerception,
+      },
+      log: _log,
+    );
+    return (tools: tools, tree: tree);
   }
 }
+
+/// What the host has once its extensions have initialized.
+typedef _Prepared = ({Map<String, LeonardTool> tools, ObservationTree tree});

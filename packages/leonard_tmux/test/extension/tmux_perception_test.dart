@@ -27,24 +27,25 @@ Map<String, Object?> _paneFragment(String recentOutput) => <String, Object?>{
 void main() {
   // tmux lists the panes of a window shared by two sessions once for each.
   test('a pane listed twice is sent once, as its last row', () {
-    final reader = PerceptionReader();
-    addTearDown(reader.dispose);
-
-    final fragment = reader.read(
-      TmuxPerception(
-        TmuxObservation(
-          socketLabel: '-L s',
-          sessions: const <SessionInfo>[],
-          panes: <TmuxPaneSnapshot>[
-            _pane('%0', 'first'),
-            _pane('%1', 'other'),
-            _pane('%0', 'last'),
-          ],
+    final tree = ObservationTree(
+      sources: {
+        'tmux': () => TmuxPerception(
+          TmuxObservation(
+            socketLabel: '-L s',
+            sessions: const <SessionInfo>[],
+            panes: <TmuxPaneSnapshot>[
+              _pane('%0', 'first'),
+              _pane('%1', 'other'),
+              _pane('%0', 'last'),
+            ],
+          ),
         ),
-      ),
+      },
+      log: printOnFailure,
     );
+    addTearDown(tree.dispose);
 
-    expect(fragment, <String, Object?>{
+    expect(tree.read()['tmux'], <String, Object?>{
       'socket': '-L s',
       'session_count': 0,
       'pane_count': 3,

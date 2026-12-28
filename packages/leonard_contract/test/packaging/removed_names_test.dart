@@ -1,0 +1,110 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// Each name in two parts, so that this file does not hold one itself.
+final List<String> _removed = <List<String>>[
+  <String>['Perception', 'Reader'],
+  <String>['prepareFor', 'Observation'],
+  <String>['isPerception', 'Idle'],
+  <String>['flushPending', 'At'],
+].map((List<String> parts) => parts.join()).toList();
+
+/// The last version each package released before a perception was built once.
+const Map<String, String> _lastReleased = <String, String>{
+  'leonard_contract': '0.3.0',
+  'leonard_dio': '0.4.1',
+  'leonard_flutter': '0.4.5-dev.4',
+  'leonard_host': '0.2.4',
+  'leonard_native': '0.6.1',
+  'leonard_riverpod': '0.4.1',
+  'leonard_router': '0.6.0-dev.1',
+  'leonard_tmux': '0.3.0',
+};
+
+const String _announcement =
+    '- **Breaking:** an extension builds its perception once';
+
+void main() {
+  final Directory root = _repositoryRoot();
+
+  test('no Dart file names a removed perception member', () {
+    final List<File> files = _dartFiles(root);
+    // This package alone has more, so an empty walk cannot pass.
+    expect(files.length, greaterThan(20));
+    expect(<String>[
+      for (final File file in files)
+        for (final String name in _namedIn(file)) '${file.path} names $name',
+    ], isEmpty);
+  });
+
+  test('the guide and the agent manual name no removed perception member', () {
+    for (final String path in const <String>[
+      'docs/extension_authoring_guide.md',
+      'AGENTS.md',
+    ]) {
+      expect(_namedIn(File('${root.path}/$path')), isEmpty, reason: path);
+    }
+  });
+
+  test('each changelog announces the perception that is built once', () {
+    _lastReleased.forEach((String package, String version) {
+      final String path = 'packages/$package/CHANGELOG.md';
+      final List<String> lines = File('${root.path}/$path').readAsLinesSync();
+      final List<int> announced = <int>[
+        for (final (int index, String line) in lines.indexed)
+          if (line.startsWith(_announcement)) index,
+      ];
+
+      expect(announced, hasLength(1), reason: path);
+      // The version below and not the word above, which a release replaces.
+      final int newest = lines.indexWhere(
+        (String line) => line.startsWith('## '),
+      );
+      final int released = lines.indexOf('## $version');
+      expect(released, isNonNegative, reason: '$path has no $version');
+      expect(announced.single, greaterThan(newest), reason: path);
+      expect(announced.single, lessThan(released), reason: path);
+    });
+  });
+}
+
+Iterable<String> _namedIn(File file) {
+  final String text = file.readAsStringSync();
+  return _removed.where(text.contains);
+}
+
+/// The folder that holds this package under `packages/`, found by walking up
+/// from the current directory.
+Directory _repositoryRoot() {
+  Directory directory = Directory.current.absolute;
+  while (!File(
+    '${directory.path}/packages/leonard_contract/pubspec.yaml',
+  ).existsSync()) {
+    if (directory.parent.path == directory.path) {
+      throw StateError(
+        'No folder above ${Directory.current.path} holds '
+        'packages/leonard_contract/pubspec.yaml.',
+      );
+    }
+    directory = directory.parent;
+  }
+  return directory;
+}
+
+/// Every Dart file in [directory] and below. Links, directories whose name
+/// starts with a dot and `build` directories are left out.
+List<File> _dartFiles(Directory directory) => <File>[
+  for (final FileSystemEntity entity in directory.listSync(followLinks: false))
+    if (entity is File && entity.path.endsWith('.dart'))
+      entity
+    else if (entity is Directory && !_isSkipped(entity))
+      ..._dartFiles(entity),
+];
+
+bool _isSkipped(Directory directory) {
+  final String name = directory.uri.pathSegments.lastWhere(
+    (String segment) => segment.isNotEmpty,
+  );
+  return name.startsWith('.') || name == 'build';
+}

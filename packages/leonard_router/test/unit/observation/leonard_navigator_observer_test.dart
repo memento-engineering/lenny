@@ -2,6 +2,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_router/leonard_router.dart';
 
@@ -32,12 +33,18 @@ class _FakeDelegate extends RouterDelegate<Object> with ChangeNotifier {
 List<Map<String, Object?>> _stackOf(LeonardNavigatorObserver observer) =>
     observer.stack.map((ObservedRoute e) => e.toJson()).toList();
 
+/// Reads [extension] once through an [ObservationTree], as a host does.
 Map<String, Object?> _harvest(RouterExtension extension) {
-  final PerceptionReader reader = PerceptionReader();
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'router': extension.buildPerception,
+    },
+    log: printOnFailure,
+  );
   try {
-    return reader.read(extension.buildPerception());
+    return tree.read()['router']!;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
 

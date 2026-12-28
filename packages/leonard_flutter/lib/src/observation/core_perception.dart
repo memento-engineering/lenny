@@ -3,79 +3,65 @@ library;
 import 'package:genesis_tree/data.dart';
 import 'package:genesis_tree/genesis_tree.dart';
 
-/// Perception-native projection of the binding-assembled core fragment
-/// (PRD §9.2): `semantics`, `route_layers`, `errors`, `stability`, and the
-/// optional `screenshot_png_b64`.
+import '../contract/observation_tree.dart';
+import '../semantics/semantics_capture.dart';
+
+/// Holds the semantics capture the core perception shows.
 ///
-/// Core is NOT a registered [LeonardExtension] — its fragment must sit at
-/// the response top level, not nested under `extensions.<ns>`. Therefore core
-/// deliberately does NOT flow through the binding's generic extension
-/// observation loop (which emits `extensions.<ns>`). Instead the binding builds
-/// the core [Component] from [buildCorePerceptionComponent] and reads it with
-/// its `PerceptionReader` at the top level.
-///
-/// Each list and map is a [JsonData], which shows it element by element, and
-/// the screenshot is a [Field]. Values and key order are kept, so feeding the
-/// SAME already-computed primitives [CoreFragmentValues] carries yields a
-/// fragment that is deep-equal AND byte-equal to [CoreFragmentValues.toMap].
-class CorePerception extends StatelessComponent {
-  /// Captures the already-computed core primitives so the [Node] is built
-  /// from the identical values [CoreFragmentValues] assembles into its map.
-  const CorePerception({
-    super.key,
-    required this.semantics,
-    this.routeLayers = const <Map<String, Object?>>[],
-    required this.errors,
-    required this.stability,
-    this.screenshot,
-  });
+/// Flutter's semantics tree has to be read, and that read is asynchronous. So
+/// the binding captures it for each observation and hands it in here, and the
+/// build stays synchronous.
+final class CoreSemantics extends StateNotifier<SemanticsSnapshot> {
+  /// Starts with the snapshot of an app that shows nothing.
+  CoreSemantics() : super(SemanticsSnapshot.empty);
 
-  /// `captureSemantics()` output, verbatim.
-  final List<Map<String, Object>> semantics;
-
-  /// The route layers on screen, top-most last, verbatim.
-  final List<Map<String, Object?>> routeLayers;
-
-  /// `errors.map((e) => e.toJson()).toList()` output, verbatim.
-  final List<Map<String, Object?>> errors;
-
-  /// `stability.toJson()` map, verbatim.
-  final Map<String, Object?> stability;
-
-  /// Base64 PNG — only present when a screenshot was requested AND captured.
-  final String? screenshot;
-
-  @override
-  Component build(BuildContext context) => Node(
-    'core',
-    children: <Component>[
-      JsonData('semantics', semantics),
-      JsonData('route_layers', routeLayers),
-      JsonData('errors', errors),
-      JsonData('stability', stability),
-      if (screenshot != null) Field('screenshot_png_b64', screenshot),
-    ],
-  );
+  /// Has the core perception show [snapshot] from the next read on.
+  void show(SemanticsSnapshot snapshot) => state = snapshot;
 }
 
-/// Builds the core perception [Component] from already-computed primitives.
+/// The perception of the host itself (PRD §9.2): `semantics`, `route_layers`
+/// and `errors`, in that order.
 ///
-/// The returned `Node('core', …)`'s child order is exactly the key order
-/// [CoreFragmentValues.toMap] emits (semantics, route_layers, errors,
-/// stability, then the optional screenshot), so the serialized fragment is
-/// byte-identical to that map. The `screenshot_png_b64` field is OMITTED (not
-/// present as a null) when [screenshot] is null, mirroring
-/// [CoreFragmentValues.toMap] which only adds the key when a capture succeeds.
-Component buildCorePerceptionComponent({
-  required List<Map<String, Object>> semantics,
-  List<Map<String, Object?>> routeLayers = const <Map<String, Object?>>[],
-  required List<Map<String, Object?>> errors,
-  required Map<String, Object?> stability,
-  String? screenshot,
-}) => CorePerception(
-  semantics: semantics,
-  routeLayers: routeLayers,
-  errors: errors,
-  stability: stability,
-  screenshot: screenshot,
-);
+/// The binding mounts it under the namespace `core` and sends its fragment at
+/// the top level of an observation, not under `extensions`. What describes one
+/// reply and not the app, the stability and the screenshot, is not in it: the
+/// binding adds both to the reply.
+class CorePerception extends StatelessComponent {
+  /// Shows the capture that [semantics] holds, and what [readErrors] gives at
+  /// each observation.
+  const CorePerception(this.semantics, this.readErrors, {super.key});
+
+  /// Holds the last capture. Its owner disposes it.
+  final CoreSemantics semantics;
+
+  /// Reads the errors the host has recorded, as JSON maps.
+  final List<Map<String, Object?>> Function() readErrors;
+
+  @override
+  Component build(BuildContext context) =>
+      StateNotifierProvider<CoreSemantics, SemanticsSnapshot>.value(
+        value: semantics,
+        child: _CoreFragment(readErrors),
+      );
+}
+
+class _CoreFragment extends StatelessComponent {
+  const _CoreFragment(this.readErrors);
+
+  final List<Map<String, Object?>> Function() readErrors;
+
+  @override
+  Component build(BuildContext context) {
+    // For the errors, which nothing announces.
+    context.watch<ObservationTime>();
+    final SemanticsSnapshot snapshot = context.watch<SemanticsSnapshot>();
+    return Node(
+      'core',
+      children: <Component>[
+        JsonData('semantics', snapshot.nodes),
+        JsonData('route_layers', snapshot.routeLayers),
+        JsonData('errors', readErrors()),
+      ],
+    );
+  }
+}

@@ -44,8 +44,11 @@ class ExamplePerception extends StatelessComponent {
   const ExamplePerception({super.key});
 
   @override
-  Component build(BuildContext context) => const Node(
+  Component build(BuildContext context) => Node(
     'example',
-    children: <Component>[Field('message', 'hello from pure Dart')],
+    children: <Component>[
+      const Field('message', 'hello from pure Dart'),
+      Field('observation', context.watch<ObservationTime>().number),
+    ],
   );
 }

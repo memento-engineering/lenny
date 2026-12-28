@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/semantics.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 import '../contract/extension.dart';
 import '../contract/extension_context.dart';
+import '../contract/perception_extension.dart';
 import '../contract/types.dart';
 import '../semantics/semantics_capture.dart';
 import 'core_tools.dart';
@@ -56,10 +58,18 @@ class CoreToolError implements Exception {
 /// namespace via [ExtensionRegistry]'s existing duplicate-namespace check
 /// (any user extension claiming `core` will fail to register and be
 /// skipped).
-class CoreExtension extends LeonardExtension {
-  CoreExtension({required SemanticsCapture semantics}) : _semantics = semantics;
+///
+/// Its perception is the core of an observation: the semantics, the route
+/// layers and the errors. The binding, which captures them, makes the
+/// component and hands it in.
+class CoreExtension extends LeonardExtension with PerceptionExtension {
+  CoreExtension({required SemanticsCapture semantics, this.perception})
+    : _semantics = semantics;
 
   final SemanticsCapture _semantics;
+
+  /// What this extension shows, or null when it was made for its tools alone.
+  final genesis.Component? perception;
 
   final Map<String, String> _scratchpad = <String, String>{};
 
@@ -140,6 +150,11 @@ class CoreExtension extends LeonardExtension {
     // to prevent double-registration — developer.registerExtension
     // throws on duplicate names (dart:developer contract).
   }
+
+  /// The [perception] this was given. Without one it shows nothing, and a host
+  /// that finds [perception] null shows its own core in its place.
+  @override
+  genesis.Component buildPerception() => perception ?? const genesis.Fragment();
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;

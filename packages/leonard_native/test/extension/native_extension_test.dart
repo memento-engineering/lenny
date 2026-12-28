@@ -1,3 +1,4 @@
+import 'package:genesis_tree/genesis_tree.dart' show Component;
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_native/leonard_native.dart';
 import 'package:test/test.dart';
@@ -38,14 +39,18 @@ NativeSnapshot _populatedSnapshot() => const NativeSnapshot(
 FakeNativeBackend _fake() =>
     FakeNativeBackend(snapshotPayload: _populatedSnapshot());
 
-Map<String, Object?> _fragment(NativeExtension ext) {
-  final PerceptionReader reader = PerceptionReader();
-  try {
-    return reader.read(ext.buildPerception());
-  } finally {
-    reader.dispose();
-  }
+/// A tree over [ext], as a host keeps one.
+ObservationTree _tree(NativeExtension ext) {
+  final ObservationTree tree = ObservationTree(
+    sources: <String, Component Function()>{'native': ext.buildPerception},
+    log: printOnFailure,
+  );
+  addTearDown(tree.dispose);
+  return tree;
 }
+
+Map<String, Object?> _fragment(NativeExtension ext) =>
+    _tree(ext).read()['native']!;
 
 Future<NativeExtension> _initialized(FakeNativeBackend fake) async {
   final NativeExtension ext = NativeExtension(fake);
@@ -217,14 +222,16 @@ void main() {
     );
   });
 
-  test('idle before initialize; stateful perception after', () async {
+  test('the namespace is absent while there is nothing to show and present '
+      'afterwards', () async {
     final NativeExtension ext = NativeExtension(_fake());
-    expect(ext.isPerceptionIdle(), isTrue);
+    final ObservationTree tree = _tree(ext);
+    expect(tree.read(), isEmpty);
 
     await ext.initialize(ExtensionContext(namespace: 'native'));
     addTearDown(ext.dispose);
 
-    expect(ext.isPerceptionIdle(), isFalse);
+    expect(tree.read()['native'], containsPair('node_count', 3));
   });
 
   test(
@@ -321,10 +328,10 @@ void main() {
       final NativeExtension ext = await _initialized(fake);
       addTearDown(ext.dispose);
 
-      final int callsBeforeBuild = fake.calls.length;
-      ext.prepareForObservation();
-      final Map<String, Object?> initial = _fragment(ext);
-      expect(fake.calls, hasLength(callsBeforeBuild));
+      final ObservationTree tree = _tree(ext);
+      final int callsBeforeRead = fake.calls.length;
+      final Map<String, Object?> initial = tree.read()['native']!;
+      expect(fake.calls, hasLength(callsBeforeRead));
       expect(initial['platform'], 'darwin');
       expect(initial['node_count'], 2);
       expect(initial['elements'], <Map<String, Object?>>[
@@ -418,7 +425,7 @@ void main() {
         (40, 50, 60, 50, 175),
       );
 
-      final Map<String, Object?> refreshed = _fragment(ext);
+      final Map<String, Object?> refreshed = tree.read()['native']!;
       expect(refreshed['platform'], 'darwin');
       expect(refreshed['node_count'], 1);
       expect(
@@ -757,14 +764,15 @@ void main() {
     final NativeExtension ext = await _initialized(fake);
     addTearDown(ext.dispose);
 
-    expect(ext.isPerceptionIdle(), isFalse);
+    final ObservationTree tree = _tree(ext);
+    expect(tree.read().keys, <String>['native']);
 
     // Push a transient error; the extension must survive and keep last-good.
     fake.pushError(StateError('transient /source poll failure'));
     await Future<void>.delayed(Duration.zero);
 
-    expect(ext.isPerceptionIdle(), isFalse);
-    final List<Object?> elements = _fragment(ext)['elements']! as List<Object?>;
+    final List<Object?> elements =
+        tree.read()['native']!['elements']! as List<Object?>;
     expect(elements, hasLength(3));
   });
 

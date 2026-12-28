@@ -90,6 +90,6 @@ object with no `toJson()`, a map with a key that is not a string, a number that 
 whose own code throws while it is read. Only that value is replaced; what stands around it is still
 shown.
 
-The extension calls `toJson()` more than once for each observation, so keep it quick and free of
-side effects. An object that a `toJson()` returns is not asked for its own, and at most 16
+The extension calls `toJson()` at each observation, and again when `router.navigate` reports the
+route, so keep it quick and free of side effects. An object that a `toJson()` returns is not asked for its own, and at most 16
 `toJson()` calls stand inside one another.
