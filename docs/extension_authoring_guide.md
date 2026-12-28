@@ -418,6 +418,9 @@ state it watches changes, or at the next observation when it watches
 `ObservationTime`, and its data then takes the error's place.
 
 A part that may fail belongs in a component of its own.
+Give each part of a list that changes a key that names it, such as a `ValueKey`
+of its id. A part with no key is known by its position only, so when the parts
+before it change while it fails, its error can stay after the cause is over.
 
 When the whole extension failed, its fragment is
 `{"error": {"message": …, "context": …}}`. An earlier fragment is never sent in

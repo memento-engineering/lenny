@@ -620,6 +620,109 @@ void main() {
       });
     });
 
+    for (final (String kind, Key Function() create)
+        in <(String, Key Function())>[
+          ('GlobalKey', GlobalKey.new),
+          ('ObjectKey', () => ObjectKey(Object())),
+        ]) {
+      _test('an error no component holds ends with its cause also beneath the '
+          '$kind that a State keeps', () async {
+        final _Counts counts = _Counts();
+        final _Value<int> value = _Value<int>(1);
+        final Set<String> failing = <String>{};
+        final _Host host = _Host(<String, Component Function()>{
+          // Each fresh mount makes the keys anew.
+          'a': () => _Keeps<Map<String, Key>>(
+            () => <String, Key>{'x': create(), 'y': create()},
+            (Map<String, Key> keys) => Node(
+              'a',
+              children: <Component>[
+                for (final MapEntry<String, Key>(key: name, value: key)
+                    in keys.entries)
+                  _Wrapped(
+                    _watching(value, () => failing.contains(name), name: name),
+                    key: key,
+                  ),
+                _Probe(counts),
+              ],
+            ),
+          ),
+        });
+        host.read();
+
+        failing.add('y');
+        value.set(2);
+        for (int reads = 1; reads <= 3; reads++) {
+          expect(
+            host.read()['a'],
+            _error('Bad state: no dependencies', 'building _Depends'),
+          );
+        }
+
+        // Nothing marks the part: the value is the same. The one beside it that
+        // fails from now on is a failed part, and the rest stays mounted.
+        failing
+          ..clear()
+          ..add('x');
+        int? inits;
+        for (int reads = 1; reads <= 3; reads++) {
+          expect(host.read()['a'], <String, Object?>{
+            'error-1': _part(
+              'Bad state: no dependencies',
+              context: startsWith('building _NotifierStateProvider<int>#'),
+            ),
+            'y': <String, Object?>{'value': 2},
+            'probe': <String, Object?>{'observation': null},
+          });
+          expect(counts.inits, inits ??= counts.inits);
+        }
+      });
+    }
+
+    _test('an error no component holds is over when its part is gone and one '
+        'with another key fails in its position', () async {
+      final _Counts counts = _Counts();
+      final _Value<int> value = _Value<int>(1);
+      final Set<String> failing = <String>{};
+      List<String> names = <String>['x', 'y'];
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _Builds(
+          (_) => Node(
+            'a',
+            children: <Component>[
+              for (final String name in names)
+                _Wrapped(
+                  _watching(value, () => failing.contains(name), name: name),
+                  key: ValueKey<String>(name),
+                ),
+              _Probe(counts),
+            ],
+          ),
+        ),
+      });
+      host.read();
+      failing.add('x');
+      value.set(2);
+      expect(
+        host.read()['a'],
+        _error('Bad state: no dependencies', 'building _Depends'),
+      );
+
+      names = <String>['y'];
+      failing.add('y');
+      int? inits;
+      for (int reads = 1; reads <= 3; reads++) {
+        expect(host.read()['a'], <String, Object?>{
+          'error-1': _part(
+            'Bad state: no dependencies',
+            context: startsWith('building _NotifierStateProvider<int>#'),
+          ),
+          'probe': <String, Object?>{'observation': null},
+        });
+        expect(counts.inits, inits ??= counts.inits);
+      }
+    });
+
     _test('an error no component holds waits while a part around it fails by '
         'itself', () async {
       final _Counts counts = _Counts();
@@ -1300,6 +1403,24 @@ class _Builds extends StatelessComponent {
 
   @override
   Component build(BuildContext context) => builder(context);
+}
+
+/// Shows what [builder] makes of the one [T] that its [State] creates and keeps.
+class _Keeps<T> extends StatefulComponent {
+  const _Keeps(this.create, this.builder);
+
+  final T Function() create;
+  final Component Function(T kept) builder;
+
+  @override
+  State<_Keeps<T>> createState() => _KeepsState<T>();
+}
+
+class _KeepsState<T> extends State<_Keeps<T>> {
+  late final T _kept = component.create();
+
+  @override
+  Component build(BuildContext context) => component.builder(_kept);
 }
 
 /// Shows the number of the observation when it [watchesClock], else null.

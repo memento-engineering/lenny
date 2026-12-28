@@ -292,9 +292,9 @@ final class ObservationTree {
       return;
     }
     _visitDocuments((String namespace, Element document) {
-      final ({_Place place, int holder})? found = _placeOf(id, document);
-      if (found == null) return;
-      final bool refusedPaint = found.place.isEmpty;
+      final List<Element>? way = _wayTo(id, document);
+      if (way == null) return;
+      final bool refusedPaint = way.length == 1;
       final _Failure failure = _Failure.of(
         details.exception,
         refusedPaint ? _writing(namespace) : _withoutId('building $first'),
@@ -303,8 +303,8 @@ final class ObservationTree {
       _stale.putIfAbsent(namespace, () => failure);
       if (refusedPaint) return;
       (_unheld[namespace] ??= <_Unheld>[])
-        ..removeWhere((_Unheld unheld) => unheld.isAt(found.place))
-        ..add(_Unheld(found.place, found.holder, failure));
+        ..removeWhere((_Unheld unheld) => unheld.isAt(way.last, document))
+        ..add(_Unheld(way, failure));
     });
   }
 
@@ -319,16 +319,27 @@ final class ObservationTree {
   // A stand-in further up is that of another failure, and is left as the failed
   // part it is. It hides the place, so whether the error is over is not known
   // before that part is back.
+  //
+  // A stand-in that the nearest one holds is taken for the error, although it
+  // may be that of another failure which began in the read in which the error
+  // ended: one of the holder's own build, or of a second part beneath it.
+  // Neither a stand-in nor its report says which part failed. The namespace is
+  // then an error, and mounted afresh at every read, for as long as that other
+  // failure lasts.
   _Failure? _lasting(String namespace) {
     final List<_Unheld>? unheld = _unheld[namespace];
     if (unheld == null) return null;
-    final Map<_Place, _Failure> parts = _failedParts(_documentOf(namespace)!);
+    final Element document = _documentOf(namespace)!;
     _Failure? lasting;
     unheld.removeWhere((_Unheld error) {
-      for (final MapEntry<_Place, _Failure>(key: holder, value: failure)
-          in parts.entries) {
-        if (!error.isBeneath(holder)) continue;
-        if (holder.length >= error.holder) {
+      // Not the end of the place: what fails beneath the part is not the part.
+      final Iterable<Element> above = error
+          .wayIn(document)
+          .take(error.place.length);
+      for (final (int depth, Element element) in above.indexed) {
+        final _Failure? failure = _standInBeneath(element);
+        if (failure == null) continue;
+        if (depth >= error.holder) {
           // The first report says best where it came from.
           lasting ??= failure.message == error.failure.message
               ? error.failure
@@ -343,68 +354,33 @@ final class ObservationTree {
     return lasting;
   }
 
-  // The place of the element [id] beneath [element], and the length of that of
-  // the nearest element above it that is sure to hold an error. The place is
-  // empty for [element] itself. Null when [id] is not in it.
-  static ({_Place place, int holder})? _placeOf(
-    String id,
-    Element element, [
-    _Place place = const <_Step>[],
-    int holder = 0,
-  ]) {
-    if (element.elementId == id) return (place: place, holder: holder);
-    final int next = element is BuildableElement ? place.length : holder;
-    ({_Place place, int holder})? found;
-    _visitSteps(element, (Element child, _Step step) {
-      found ??= _placeOf(id, child, <_Step>[...place, step], next);
+  // The elements from [element] down to the one with [id], both included. Null
+  // when neither [element] nor one beneath it has [id].
+  static List<Element>? _wayTo(String id, Element element) {
+    if (element.elementId == id) return <Element>[element];
+    List<Element>? rest;
+    element.visitChildren((Element child) => rest ??= _wayTo(id, child));
+    if (rest case final List<Element> rest) return <Element>[element, ...rest];
+    return null;
+  }
+
+  // What the stand-in says that [element] holds. Null when it holds none.
+  _Failure? _standInBeneath(Element element) {
+    _Failure? found;
+    element.visitChildren((Element child) {
+      if (child.component case Node(
+        :final String name,
+        children: [
+          Field(name: 'message', value: final String message),
+          Field(name: 'context', value: final String context),
+        ],
+      ) when _standInName.hasMatch(name)) {
+        // Its report has the text as it was thrown. The stand-in may not.
+        found =
+            _held[element.elementId] ?? _Failure(message, _withoutId(context));
+      }
     });
     return found;
-  }
-
-  // What each stand-in that is mounted beneath [document] says, by the place of
-  // the element that holds it.
-  Map<_Place, _Failure> _failedParts(Element document) {
-    final Map<_Place, _Failure> parts = <_Place, _Failure>{};
-    void visit(Element element, _Place place) {
-      _visitSteps(element, (Element child, _Step step) {
-        switch (child.component) {
-          case Node(
-                :final String name,
-                children: [
-                  Field(name: 'message', value: final String message),
-                  Field(name: 'context', value: final String context),
-                ],
-              )
-              when _standInName.hasMatch(name):
-            // Its report has the text as it was thrown. The stand-in may not.
-            parts[place] =
-                _held[element.elementId] ??
-                _Failure(message, _withoutId(context));
-          default:
-            visit(child, <_Step>[...place, step]);
-        }
-      });
-    }
-
-    visit(document, const <_Step>[]);
-    return parts;
-  }
-
-  // Calls [visitor] with each child of [element] and the step that leads to it.
-  static void _visitSteps(
-    Element element,
-    void Function(Element child, _Step step) visitor,
-  ) {
-    final Map<(Type, Key?), int> counts = <(Type, Key?), int>{};
-    element.visitChildren((Element child) {
-      final (Type, Key?) kind = (
-        child.component.runtimeType,
-        child.component.key,
-      );
-      final int before = counts[kind] ?? 0;
-      counts[kind] = before + 1;
-      visitor(child, (type: kind.$1, key: kind.$2, before: before));
-    });
   }
 
   static String _writing(String namespace) =>
@@ -616,39 +592,108 @@ final class _Failure {
   };
 }
 
-/// The way from a document down to an element beneath it. Another mount of the
-/// same component has the same one, so it tells a part from another of its type.
-typedef _Place = List<_Step>;
+/// The step from an element to one of its children. It finds the same part again
+/// in another mount of the same component, and tells it from others of its type.
+final class _Step {
+  const _Step._(this._type, this._keys, this._at);
 
-/// A child by its type, its key and how many children before it have the same of
-/// both. So one with no key is known by its position, and one with a key also
-/// after it moved.
-typedef _Step = ({Type type, Key? key, int before});
+  factory _Step(Element parent, Element child) {
+    final Type type = child.component.runtimeType;
+    final List<Element> alike = _childrenOf(parent, type);
+    return _Step._(type, <Key?>[
+      for (final Element element in alike) element.component.key,
+    ], alike.indexWhere((Element element) => identical(element, child)));
+  }
+
+  final Type _type;
+
+  // The key of each child of that type, in order, and which of them it is.
+  final List<Key?> _keys;
+  final int _at;
+
+  /// The child of [parent] this leads to, or null when there is none.
+  ///
+  /// A part with a key is known by it, also after it moved among the children
+  /// of its parent. Its key need not be equal in another mount, though: a
+  /// [GlobalKey] or an [ObjectKey] that a [State] keeps is made anew with that
+  /// [State]. So the children whose key only one of the two mounts has are
+  /// paired in their order. A part with no key is known by its position among
+  /// those with none.
+  Element? from(Element parent) {
+    final List<Element> alike = _childrenOf(parent, _type);
+    final Key? key = _keys[_at];
+    final Iterable<Key?> before = _keys.take(_at);
+    final List<Element> same = <Element>[
+      for (final Element child in alike)
+        if (child.component.key == key) child,
+    ];
+    if (key == null || same.isNotEmpty) {
+      return same.elementAtOrNull(
+        before.where((Key? other) => other == key).length,
+      );
+    }
+    final Set<Key?> now = <Key?>{
+      for (final Element child in alike) child.component.key,
+    };
+    final List<Element> madeAnew = <Element>[
+      for (final Element child in alike)
+        if (child.component.key case final Key key when !_keys.contains(key))
+          child,
+    ];
+    return madeAnew.elementAtOrNull(
+      before
+          .where((Key? other) => other != null && !now.contains(other))
+          .length,
+    );
+  }
+
+  static List<Element> _childrenOf(Element parent, Type type) {
+    final List<Element> children = <Element>[];
+    parent.visitChildren((Element child) {
+      if (child.component.runtimeType == type) children.add(child);
+    });
+    return children;
+  }
+}
 
 /// An error that no element held.
 final class _Unheld {
-  const _Unheld(this.place, this.holder, this.failure);
+  /// Keeps where [way] leads, from a document down to an element beneath it.
+  _Unheld(List<Element> way, this.failure)
+    : place = <_Step>[
+        for (int i = 1; i < way.length; i++) _Step(way[i - 1], way[i]),
+      ],
+      holder = way.lastIndexWhere(
+        (Element element) => element is BuildableElement,
+        way.length - 2,
+      );
 
-  /// Where it came from.
-  final _Place place;
+  /// The steps from the document down to the element it came from.
+  final List<_Step> place;
 
-  /// The length of the place of the nearest element above that holds an error
-  /// in a mount.
+  /// How many of those steps lead to the nearest element above that one which
+  /// is sure to hold an error in a mount. -1 when there is none.
   final int holder;
 
   /// What was reported.
   final _Failure failure;
 
-  bool isAt(_Place other) => other.length == place.length && _startsWith(other);
-
-  bool isBeneath(_Place other) =>
-      other.length < place.length && _startsWith(other);
-
-  bool _startsWith(_Place other) {
-    for (int i = 0; i < other.length; i++) {
-      if (other[i] != place[i]) return false;
+  /// The elements that [place] leads through, from [document] on. It ends early
+  /// when a step leads to none.
+  List<Element> wayIn(Element document) {
+    final List<Element> way = <Element>[document];
+    for (final _Step step in place) {
+      final Element? next = step.from(way.last);
+      if (next == null) break;
+      way.add(next);
     }
-    return true;
+    return way;
+  }
+
+  /// Whether [place] leads to [element] in [document].
+  bool isAt(Element element, Element document) {
+    final List<Element> way = wayIn(document);
+    return way.length > place.length && identical(way.last, element);
   }
 }
 
