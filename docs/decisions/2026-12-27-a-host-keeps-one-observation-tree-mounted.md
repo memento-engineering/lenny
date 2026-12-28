@@ -17,7 +17,8 @@ register:
   updates:
     - "leonard-reads-observations-from-the-genesis-tree-data-renderer"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-failed-extension-is-shown-in-place-and-never-disabled
   bead: "lenny-fokh1"
   legacy-id: null
 ---

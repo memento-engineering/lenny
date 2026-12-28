@@ -76,8 +76,9 @@ root `Node` holds beneath `document.<namespace>`. Three rules follow:
 
 A `Field` holds one scalar: null, a string, a number, a bool or an enum. A list
 or a map goes in a `JsonData(name, value)`. Convert a value JSON cannot hold,
-such as a `DateTime`, before you put it in either: it throws, and the host
-leaves the extension's fragment out.
+such as a `DateTime`, before you put it in either. A `JsonData` that is given one
+is shown as an error in its own place, and a `Field` that is given one fails the
+component above it.
 
 To read a fragment yourself, in a test for example, mount the extension in an
 `ObservationTree`, which is what both hosts use:
@@ -401,19 +402,43 @@ the cached records; it does not traverse `WidgetsBinding.instance.rootElement`.
 
 ## Failure behavior
 
-Hosts isolate observation failures per extension, and each failure is logged.
+Hosts isolate observation failures per extension, and every failure is logged
+with its stack trace. An extension that fails stays in the observation, where the
+agent reads what went wrong. It keeps its tools, and it is never disabled. The
+other extensions are sent as usual.
 
-An error anywhere in an extension's component, however deep, leaves its whole
-fragment out of that observation. Two children of one name in a `Node` count as
-such an error. The other extensions are sent as usual, and an earlier fragment is
-never sent in place of the missing one. The component is mounted fresh at the
-next observation, so its `State` starts over. An error that lasts is logged at
-every observation.
+When one part of an extension failed, that part is a member `error-<n>` of the
+fragment, with a `message` and a `context`, beside the other members:
 
-Two failures differ. A fragment that holds a NaN or an infinity is left out, but
-its component stays mounted and keeps its `State`. An extension whose
-`buildPerception()` itself throws is left out of every observation, because it is
-not called again.
+```json
+{"count": 3, "error-1": {"message": "Bad state: no items", "context": "building Items#12"}}
+```
+
+The rest stays mounted and keeps its `State`. The part is built again when the
+state it watches changes, or at the next observation when it watches
+`ObservationTime`, and its data then takes the error's place.
+
+A part that may fail belongs in a component of its own.
+Give each part of a list that changes a key that names it, such as a `ValueKey`
+of its id. A part with no key is known by its position only, so when the parts
+before it change while it fails, its error can stay after the cause is over.
+
+When the whole extension failed, its fragment is
+`{"error": {"message": …, "context": …}}`. An earlier fragment is never sent in
+its place. The component is mounted fresh at the next observation, so its `State`
+starts over. That happens for:
+
+- an error above the top `Node`;
+- an error of a `Field` directly beneath the top `Node`, or of an `initState`
+  there;
+- an error of a hook such as `didChangeDependencies` that throws when a value it
+  watches changes;
+- two members of one name in a `Node`.
+
+Two whole failures differ. A fragment that holds a NaN or an infinity is shown as
+the same `error`, but its component stays mounted and keeps its `State`. An
+extension whose `buildPerception()` itself throws shows that error in every
+observation, because the method is not called again.
 
 Tool calls should catch expected operational errors and return
 `ToolResult(ok: false, error: ...)`.

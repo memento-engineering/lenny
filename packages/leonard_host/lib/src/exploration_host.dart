@@ -110,9 +110,9 @@ class ExplorationHost {
   ///
   /// One [ObservationTree.read] of the kept tree. A tools-only extension (no
   /// [PerceptionExtension] mixin) contributes no fragment, and neither does one
-  /// that shows nothing. One that fails, and one whose fragment JSON
-  /// cannot hold because it has a NaN or an infinity, is logged and left out,
-  /// and costs the others nothing.
+  /// that shows nothing. One that fails is logged, shown as an `error` in the
+  /// place of its fragment, or as an `error-<n>` in the place of the part that
+  /// failed, and costs the others nothing.
   Future<String> observationJson() async {
     final ObservationTree tree = (await _prepare()).tree;
     return jsonEncode(<String, Object?>{

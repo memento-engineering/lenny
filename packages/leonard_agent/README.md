@@ -13,9 +13,10 @@ serializes typed records via a `TrajectorySink` and flushes after every
 record, so a crashed session preserves progress through the last fully
 written record (PRD §14).
 
-**Ordering:** exactly one `header` on line 1, zero or more `turn` and
-`extension_disabled` records interleaved in execution order, exactly one
-`footer` on the last line. The writer flushes after every record.
+**Ordering:** exactly one `header` on line 1, zero or more `turn` records in
+execution order, exactly one `footer` on the last line. A trajectory of an
+earlier version may hold `extension_disabled` records among the turns. The
+writer flushes after every record.
 
 **Size budget:** sessions are expected to stay under 50 MB / 30 minutes
 (PRD §23). Readers should stream rather than slurp.
@@ -98,10 +99,12 @@ yet.
 
 ### `extension_disabled`
 
-Emitted when an extension is auto-disabled mid-session (e.g. after
-repeated failures). The `turn` field is the index of the next turn
-the extension is absent from — the timeline panel renders this as
-the auto-disable point.
+Earlier versions wrote this record when they disabled an extension after
+repeated failures. Nothing writes it now: an extension that fails is shown in
+the observation as an error, and keeps its tools. The record is still read, so
+an earlier trajectory opens as before. Its `turn` field is the index of the
+first turn the extension was absent from, and the timeline panel renders it as
+that point.
 
 ```json
 {

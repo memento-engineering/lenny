@@ -133,9 +133,14 @@ void main() {
                 as Map<String, Object?>;
         final Map<String, Object?> document =
             obs['document']! as Map<String, Object?>;
-        // The thrower extension produces no fragment (its document is the only
-        // one it cost), but healthy extension's fragment is present and untouched.
-        expect(document.containsKey('thrower'), isFalse);
+        // The thrower extension is an error in its place, and the healthy
+        // extension's fragment is present and untouched.
+        expect(document['thrower'], <String, Object?>{
+          'error': <String, Object?>{
+            'message': 'Bad state: boom in buildPerception',
+            'context': 'building the perception of thrower',
+          },
+        });
         expect((document['healthy']! as Map<String, Object?>)['ok'], isTrue);
       },
     );
@@ -153,7 +158,12 @@ void main() {
       final Map<String, Object?> document =
           obs['document']! as Map<String, Object?>;
       expect((document['healthy']! as Map<String, Object?>)['ok'], isTrue);
-      expect(document.containsKey('undecodable'), isFalse);
+      expect(document['undecodable'], <String, Object?>{
+        'error-1': <String, Object?>{
+          'message': startsWith('Invalid argument'),
+          'context': startsWith('building JsonData#'),
+        },
+      });
     });
 
     test(
@@ -345,7 +355,7 @@ void main() {
   });
 
   group('DiagnosticsIsolation', () {
-    test('a value JSON cannot hold leaves only its own extension out of the '
+    test('a value JSON cannot hold costs no extension its place in the '
         'diagnostics tree', () async {
       if (!kDebugMode) return;
       await Future<void>.delayed(Duration.zero);
@@ -369,11 +379,13 @@ void main() {
               p.name,
           ],
       ];
-      // Core, then the two extensions registered after the one left out.
-      expect(properties, hasLength(3));
+      // Core, the extension with the value, then the two registered after it.
+      // The thrower has no component and so no node.
+      expect(properties, hasLength(4));
       expect(properties[0], contains('route_layers'));
-      expect(properties[1], <String>['ok']);
-      expect(properties[2], <String>['payload']);
+      expect(properties[1], <String>['at']);
+      expect(properties[2], <String>['ok']);
+      expect(properties[3], <String>['payload']);
     });
   });
 

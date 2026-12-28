@@ -97,13 +97,6 @@ class TurnBegan extends SessionProgressEvent {
   final int turn;
 }
 
-/// Emitted when [LeonardSession.disableExtension] auto-disables a extension.
-class ExtensionAutoDisabled extends SessionProgressEvent {
-  const ExtensionAutoDisabled(this.namespace, this.reason);
-  final String namespace;
-  final String reason;
-}
-
 /// Emitted exactly once when [LeonardSession.end] runs.
 class SessionEnded extends SessionProgressEvent {
   const SessionEnded();

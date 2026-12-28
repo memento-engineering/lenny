@@ -65,7 +65,7 @@ class QueuePerception extends StatelessComponent {
 - Two fields of one name in a `Node` throw `StateError`, where the last one
   used to win.
 
-A host leaves out the fragment of an extension that throws and sends the
+A host shows the failure of an extension that throws in its place and sends the
 others.
 
 ## Reading a fragment in a test

@@ -175,8 +175,8 @@ class ExtensionDiffAdded extends ExtensionDiff {
   };
 }
 
-/// Extension namespace appears in `prev` but not in `curr` (e.g. extension
-/// auto-disabled).
+/// Extension namespace appears in `prev` but not in `curr` (e.g. an extension
+/// that has nothing to show any more).
 class ExtensionDiffRemoved extends ExtensionDiff {
   const ExtensionDiffRemoved({required this.previous});
 

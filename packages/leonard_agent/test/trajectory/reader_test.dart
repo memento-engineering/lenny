@@ -60,12 +60,10 @@ void main() {
         final w = TrajectoryWriter(sink);
         await w.writeHeader(_hdr());
         await w.writeTurn(_turn(0));
-        await w.writeExtensionDisabled(
-          const ExtensionDisabledEvent(
-            namespace: 'dio',
-            reason: 'auto_disabled_after_3_failures',
-            turn: 1,
-          ),
+        // An earlier version wrote this record. Nothing writes it now.
+        await sink.writeLine(
+          '{"type":"extension_disabled","namespace":"dio",'
+          '"reason":"auto_disabled_after_3_failures","turn":1}',
         );
         await w.close(
           const SessionFooter(

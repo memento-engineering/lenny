@@ -40,10 +40,6 @@ class ActionEnvironmentLoopHost implements LoopHost {
   ) => _delegate.notifyExtensions(tool, _resolveMap(args), result);
 
   @override
-  void disableExtension(String namespace, String reason) =>
-      _delegate.disableExtension(namespace, reason);
-
-  @override
   List<ToolDescriptor> mergedTools() => _delegate.mergedTools();
 
   @override

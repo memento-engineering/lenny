@@ -84,35 +84,6 @@ void main() {
       expect(types, ['header', 'turn', 'turn', 'footer']);
     });
 
-    test('extension_disabled between turns', () async {
-      final sink = _RecordingSink();
-      final w = TrajectoryWriter(sink);
-      await w.writeHeader(_hdr());
-      await w.writeTurn(_turn(0));
-      await w.writeExtensionDisabled(
-        const ExtensionDisabledEvent(
-          namespace: 'dio',
-          reason: 'auto_disabled_after_3_failures',
-          turn: 1,
-        ),
-      );
-      await w.writeTurn(_turn(1));
-      await w.close(
-        const SessionFooter(
-          outcome: SessionOutcome.done,
-          totalTurns: 2,
-          totalDurationMs: 100,
-        ),
-      );
-
-      expect(jsonDecode(sink.lines[2]), {
-        'type': 'extension_disabled',
-        'namespace': 'dio',
-        'reason': 'auto_disabled_after_3_failures',
-        'turn': 1,
-      });
-    });
-
     test('footer on harness_error', () async {
       final sink = _RecordingSink();
       final w = TrajectoryWriter(sink);

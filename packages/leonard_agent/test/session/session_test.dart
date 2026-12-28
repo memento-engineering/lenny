@@ -397,36 +397,6 @@ void main() {
     });
   });
 
-  group('LeonardSession.disableExtension', () {
-    test('disableExtension records and emits ExtensionAutoDisabled', () async {
-      final session = LeonardSession.forTest(_handshakeOnlyClient());
-      final events = <SessionProgressEvent>[];
-      final sub = session.progress.listen(events.add);
-
-      session.disableExtension('foo', 'timeout');
-
-      // Allow stream microtask to flush.
-      await Future<void>.delayed(Duration.zero);
-
-      expect(session.disabledExtensions, contains('foo'));
-      expect(events, hasLength(1));
-      expect(events.first, isA<ExtensionAutoDisabled>());
-      expect((events.first as ExtensionAutoDisabled).namespace, equals('foo'));
-      expect((events.first as ExtensionAutoDisabled).reason, equals('timeout'));
-
-      await sub.cancel();
-    });
-
-    test('disabledExtensions is unmodifiable', () {
-      final session = LeonardSession.forTest(_handshakeOnlyClient());
-      session.disableExtension('foo', 'r');
-      expect(
-        () => session.disabledExtensions.add('bar'),
-        throwsUnsupportedError,
-      );
-    });
-  });
-
   group('LeonardSession.turnEvents', () {
     test('turnEvents broadcasts and closes', () async {
       final session = LeonardSession.forTest(_handshakeOnlyClient());

@@ -85,8 +85,6 @@ class _StubHost implements LoopHost {
     Map<String, dynamic> result,
   ) async {}
   @override
-  void disableExtension(String namespace, String reason) {}
-  @override
   List<ToolDescriptor> mergedTools() => const <ToolDescriptor>[
     ToolDescriptor(
       name: 'core.done',

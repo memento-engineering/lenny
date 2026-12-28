@@ -2,9 +2,9 @@
 /// `LeonardSession` (and its underlying `VmServiceClient`).
 ///
 /// Encapsulates the slice of session/client surface the driver needs
-/// — observation, action execution, extension-notification, extension
-/// disable, dynamic tool list. Tests inject a fake; production wires
-/// up `LeonardSession.toLoopHost()`.
+/// — observation, action execution, extension-notification, dynamic
+/// tool list. Tests inject a fake; production wires up
+/// `LeonardSession.toLoopHost()`.
 library;
 
 import '../observation/models.dart';
@@ -36,18 +36,13 @@ abstract class LoopHost {
     Map<String, dynamic> result,
   );
 
-  /// PRD §17 auto-disable. Implementations record the disable reason
-  /// and exclude [namespace] from subsequent [mergedTools] /
-  /// [activeExtensionNamespaces] results.
-  void disableExtension(String namespace, String reason);
-
   /// PRD §16.2 — merged tool list (host core + active extension tools)
-  /// regenerated each turn. Auto-disabled extensions must already be
-  /// excluded.
+  /// regenerated each turn. An extension whose observation failed keeps its
+  /// tools: the failure is in its fragment, where the model reads it.
   List<ToolDescriptor> mergedTools();
 
-  /// Active extension namespaces this turn. Auto-disabled extensions must
-  /// already be excluded.
+  /// Active extension namespaces this turn, those whose observation failed
+  /// among them.
   Set<String> activeExtensionNamespaces();
 
   /// AGENTS.md content for prompt assembly. Constant per session.

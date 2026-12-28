@@ -43,7 +43,7 @@ dart run bin/leonard_cli.dart \
 ```
 
 - stdout streams human-readable progress: `[session] started`,
-  `[turn N] begin`, `[extension] auto-disabled …`, `[session] ended`, and
+  `[turn N] begin`, `[session] ended`, and
   `[model] … http= stop= tool_use= ok=` health lines.
 - The full per-turn trajectory is written to `--output` (JSONL).
 

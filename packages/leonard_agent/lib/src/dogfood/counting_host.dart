@@ -46,10 +46,6 @@ class CountingLoopHost implements LoopHost {
   ) => _inner.notifyExtensions(tool, args, result);
 
   @override
-  void disableExtension(String namespace, String reason) =>
-      _inner.disableExtension(namespace, reason);
-
-  @override
   List<ToolDescriptor> mergedTools() => _inner.mergedTools();
 
   @override

@@ -34,7 +34,4 @@ abstract class SessionSurface {
     String tool,
     Map<String, dynamic> args,
   );
-
-  /// Record an auto-disable for [namespace] with a human-readable [reason].
-  void disableExtension(String namespace, String reason);
 }

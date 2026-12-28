@@ -68,9 +68,6 @@ class _FakeLoopHost implements LoopHost {
   Set<String> activeExtensionNamespaces() => const <String>{};
 
   @override
-  void disableExtension(String namespace, String reason) {}
-
-  @override
   Future<Map<String, dynamic>> executeAction(
     String tool,
     Map<String, dynamic> args,

@@ -86,9 +86,6 @@ class _FakeHost implements LoopHost {
   ) async {}
 
   @override
-  void disableExtension(String namespace, String reason) {}
-
-  @override
   List<ToolDescriptor> mergedTools() => tools;
 
   @override

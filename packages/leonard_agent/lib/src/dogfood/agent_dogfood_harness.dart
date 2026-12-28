@@ -37,12 +37,7 @@ import '../provider/swift_infer/swift_infer_config.dart';
 import '../provider/types.dart';
 import '../session/turn_event.dart';
 import '../trajectory/records.dart'
-    show
-        ExtensionDisabledEvent,
-        SessionFooter,
-        SessionHeader,
-        SessionOutcome,
-        TurnRecord;
+    show SessionFooter, SessionHeader, SessionOutcome, TurnRecord;
 import '../session.dart';
 import '../session/observation_puller.dart' show StabilityPolicy;
 import '../trajectory/sink.dart';
@@ -518,10 +513,6 @@ class _DogfoodInterceptingTrajectoryWriter extends TrajectoryWriter {
       );
     }
   }
-
-  @override
-  Future<void> writeExtensionDisabled(ExtensionDisabledEvent e) =>
-      _inner.writeExtensionDisabled(e);
 
   @override
   Future<void> close(SessionFooter footer) => _inner.close(footer);

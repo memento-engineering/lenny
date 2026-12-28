@@ -672,10 +672,12 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// describes the bundle stands beside it: `stability`, then the screenshot
   /// when it was asked for and could be taken.
   ///
-  /// Waits for [extensionsReady] first. An extension that fails or shows
-  /// nothing is left out. When the core shows no `semantics` list the request
-  /// throws a [StateError]: the agent takes a reply with none for one of a
-  /// host that has no screen. The next request reads afresh.
+  /// Waits for [extensionsReady] first. An extension that shows nothing is left
+  /// out. One that fails is shown as an `error` in the place of its fragment,
+  /// or as an `error-<n>` in the place of the part that failed. When the core
+  /// shows no `semantics` list, as when it failed whole, the request throws a
+  /// [StateError]: the agent takes a reply with none for one of a host that has
+  /// no screen. The next request reads afresh.
   ///
   /// The observation is sent whole. The agent applies the byte budgets to the
   /// reply.
