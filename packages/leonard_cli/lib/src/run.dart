@@ -557,15 +557,11 @@ Map<String, String> _loadActionEnvironment(List<String> names) {
 }
 
 /// Render a [SessionProgressEvent] as a single human-readable line on
-/// stdout. The sealed switch references every variant so the validation
-/// grep (`SessionStarted|TurnBegan|ExtensionAutoDisabled|SessionEnded`)
-/// has four hits in this file.
+/// stdout.
 void _render(Stdout out, SessionProgressEvent e) {
   out.writeln(switch (e) {
     SessionStarted(:final goal) => '[session] started: $goal',
     TurnBegan(:final turn) => '[turn $turn] begin',
-    ExtensionAutoDisabled(:final namespace, :final reason) =>
-      '[extension] auto-disabled $namespace ($reason)',
     SessionEnded() => '[session] ended',
   });
 }

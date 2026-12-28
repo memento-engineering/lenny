@@ -61,7 +61,6 @@ class _FakeHost implements LoopHost {
   Future<Map<String, dynamic>> Function(String tool, Map<String, dynamic> args)?
   executeFn;
   Set<String> _activeNamespaces = <String>{};
-  final Set<String> _disabled = <String>{};
 
   void setActiveNamespaces(Set<String> ns) {
     _activeNamespaces = ns;
@@ -96,23 +95,10 @@ class _FakeHost implements LoopHost {
   ) async {}
 
   @override
-  void disableExtension(String namespace, String reason) {
-    _disabled.add(namespace);
-    _activeNamespaces = _activeNamespaces.where((n) => n != namespace).toSet();
-  }
-
-  @override
-  List<ToolDescriptor> mergedTools() => tools.where((t) {
-    final dot = t.name.indexOf('.');
-    if (dot < 0) return true;
-    final ns = t.name.substring(0, dot);
-    return !_disabled.contains(ns);
-  }).toList();
+  List<ToolDescriptor> mergedTools() => tools;
 
   @override
   Set<String> activeExtensionNamespaces() => _activeNamespaces;
-
-  Set<String> get disabledExtensions => _disabled;
 }
 
 ToolDescriptor _coreWait() => const ToolDescriptor(
@@ -362,31 +348,28 @@ void main() {
       },
     );
 
-    test('extension auto-disable does NOT terminate session', () async {
+    test('an extension whose fragment is an error does not end the '
+        'session', () async {
       final sink = _MemorySink();
       final writer = await _newWriter(sink);
-      // For 3 turns: router fragment carries an error. After that the
-      // extension is disabled; subsequent observations are clean.
-      int turn = 0;
       final host = _FakeHost(
         tools: <ToolDescriptor>[_coreWait()],
-        observeFn: () async {
-          turn++;
-          if (turn <= 3) {
-            return Observation(
-              core: CoreFragment.empty,
-              extensions: <String, ExtensionFragment>{
-                'router': ExtensionFragment(
-                  namespace: 'router',
-                  data: <String, dynamic>{'error': 'boom'},
-                  deltaFriendly: false,
-                ),
+        observeFn: () async => const Observation(
+          core: CoreFragment.empty,
+          extensions: <String, ExtensionFragment>{
+            'router': ExtensionFragment(
+              namespace: 'router',
+              data: <String, dynamic>{
+                'error': <String, dynamic>{
+                  'message': 'Bad state: boom',
+                  'context': 'building RouterView',
+                },
               },
-              stability: StabilityMetadata.empty,
-            );
-          }
-          return Observation.empty();
-        },
+              deltaFriendly: false,
+            ),
+          },
+          stability: StabilityMetadata.empty,
+        ),
       );
       host.setActiveNamespaces(<String>{'router'});
       final provider = _FakeProvider(
@@ -402,9 +385,6 @@ void main() {
       );
       final t = await driver.runSession();
       expect(t.outcome, SessionOutcome.budgetExhausted);
-      expect(host.disabledExtensions, contains('router'));
-      // We continued running for 5 more turns after auto-disable on turn 2
-      // (third strike-bearing turn, idx=2).
       expect(driver.turnIndex, 8);
     });
 

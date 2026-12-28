@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Breaking:** a failed extension is shown in place and never disabled.
+  A run no longer prints the line `[extension] auto-disabled …`. The failure is
+  in the observation of the turn, which the trajectory holds.
 - The shipped `AGENTS.md` template names route layers and no route stack.
 - `--core-budget-bytes` is applied by the agent and no longer sent to the app,
   so `--probe-artifact` holds the whole reply.

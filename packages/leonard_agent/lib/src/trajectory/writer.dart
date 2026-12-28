@@ -36,12 +36,6 @@ class TrajectoryWriter {
     await _writeAndFlush(t.toJson());
   }
 
-  Future<void> writeExtensionDisabled(ExtensionDisabledEvent e) async {
-    _ensureOpen();
-    _ensureHeader();
-    await _writeAndFlush(e.toJson());
-  }
-
   Future<void> close(SessionFooter footer) async {
     if (_closed) return;
     _closed = true;

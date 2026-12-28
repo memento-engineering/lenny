@@ -10,6 +10,14 @@ final List<String> _removed = <List<String>>[
   <String>['flushPending', 'At'],
 ].map((List<String> parts) => parts.join()).toList();
 
+/// What disabled an extension in the agent, each name in two parts as well.
+final List<String> _disabling = <List<String>>[
+  <String>['ExtensionFailure', 'Tracker'],
+  <String>['ExtensionAuto', 'Disabled'],
+  <String>['writeExtension', 'Disabled'],
+  <String>['disable', 'Extension'],
+].map((List<String> parts) => parts.join()).toList();
+
 /// The last version each package released before a perception was built once.
 const Map<String, String> _lastReleased = <String, String>{
   'leonard_contract': '0.3.0',
@@ -34,7 +42,18 @@ void main() {
     expect(files.length, greaterThan(20));
     expect(<String>[
       for (final File file in files)
-        for (final String name in _namedIn(file)) '${file.path} names $name',
+        for (final String name in _namedIn(file, _removed))
+          '${file.path} names $name',
+    ], isEmpty);
+  });
+
+  test('no Dart file names what disabled an extension', () {
+    final List<File> files = _dartFiles(root);
+    expect(files.length, greaterThan(20));
+    expect(<String>[
+      for (final File file in files)
+        for (final String name in _namedIn(file, _disabling))
+          '${file.path} names $name',
     ], isEmpty);
   });
 
@@ -43,7 +62,11 @@ void main() {
       'docs/extension_authoring_guide.md',
       'AGENTS.md',
     ]) {
-      expect(_namedIn(File('${root.path}/$path')), isEmpty, reason: path);
+      expect(
+        _namedIn(File('${root.path}/$path'), _removed),
+        isEmpty,
+        reason: path,
+      );
     }
   });
 
@@ -69,9 +92,10 @@ void main() {
   });
 }
 
-Iterable<String> _namedIn(File file) {
+/// Those of [names] that the text of [file] holds.
+Iterable<String> _namedIn(File file, List<String> names) {
   final String text = file.readAsStringSync();
-  return _removed.where(text.contains);
+  return names.where(text.contains);
 }
 
 /// The folder that holds this package under `packages/`, found by walking up

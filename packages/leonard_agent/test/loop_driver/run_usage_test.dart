@@ -85,9 +85,6 @@ class _Host implements LoopHost {
   ) async {}
 
   @override
-  void disableExtension(String namespace, String reason) {}
-
-  @override
   List<ToolDescriptor> mergedTools() => const <ToolDescriptor>[
     ToolDescriptor(
       name: 'core.wait',

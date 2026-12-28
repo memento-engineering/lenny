@@ -34,7 +34,6 @@ import '../trajectory/records.dart';
 import '../trajectory/writer.dart';
 import '../validation/action_validator.dart';
 import 'loop_host.dart';
-import 'extension_failure_tracker.dart';
 import 'provider_transport.dart';
 import 'types.dart';
 import 'run_usage.dart';
@@ -43,14 +42,6 @@ import 'validation_retry.dart';
 /// Tool name used by the model to declare voluntary success
 /// (PRD §10, core action set).
 const String _kCoreDoneTool = 'core.done';
-
-/// Reserved namespace for built-in core actions (tap/enter_text/done/etc.).
-/// Core's observation health is carried in [CoreFragment] (curr.core), NOT
-/// in curr.extensions['core'] — so core must be exempt from the
-/// extension-strike mechanism. Value must match
-/// [CoreExtension.namespace] == 'core'
-/// (packages/leonard_flutter/lib/src/core_tools/core_extension.dart:87).
-const String _kCoreNamespace = 'core';
 
 /// Wire string used for the trajectory footer's `outcome` field when
 /// the session terminates with [SessionOutcome.budgetExhausted].
@@ -163,9 +154,6 @@ class LoopDriver {
   /// result on its next decide call.
   Map<String, dynamic>? _pendingToolResult;
 
-  /// Extension auto-disable counter (PRD §17, threshold = 3).
-  final ExtensionFailureTracker extensionFailures = ExtensionFailureTracker();
-
   // ---- introspection (visible for tests / wiring) ----
   int get turnIndex => _turnIndex;
   int get consecutiveFailedTurns => _consecutiveFailedTurns;
@@ -268,14 +256,12 @@ class LoopDriver {
   Future<TurnRecord> _runTurnInner(int idx) async {
     // step 1+2+3: stabilize + deserialize (core + extension fragments).
     final Observation curr = await _host.observe();
-    await _accountExtensionStrikes(curr);
 
     // step 4: diff against the previous turn's observation.
     final ObservationDiff diff = ObservationDiffer.diff(_prev, curr);
 
-    // step 5: build prompt against the CURRENT merged tool list
-    // (auto-disabled extensions already excluded). Append a UserTurn
-    // carrying any pending prior-action result, trim stale
+    // step 5: build prompt against the CURRENT merged tool list. Append a
+    // UserTurn carrying any pending prior-action result, trim stale
     // observations to stay under the token budget, then snapshot.
     final List<ToolDescriptor> mergedTools = _host.mergedTools();
     _conversation.appendUserTurn(curr, diff, toolResult: _pendingToolResult);
@@ -429,42 +415,6 @@ class LoopDriver {
       },
     );
     await _writer.writeTurn(rec);
-  }
-
-  Future<void> _accountExtensionStrikes(Observation curr) async {
-    for (final String ns in _host.activeExtensionNamespaces()) {
-      // 'core' is exempt: its health is tracked via curr.core (nodes/
-      // routeLayers/errors), not curr.extensions['core'], which is always null
-      // by design (CoreExtension is tools-only — it contributes no perception
-      // fragment). Auto-disabling core would collapse the action-schema oneOf
-      // and stall the agent.
-      if (ns == _kCoreNamespace) continue;
-      final ExtensionFragment? frag = curr.extensions[ns];
-      // A strike is an actual observe() failure, signalled by the binding as
-      // an `error` key in the fragment data map (PRD §17 extension isolation
-      // contract). A null/absent fragment means the extension simply had nothing
-      // to report this turn (e.g. dio with no in-flight or recent requests) —
-      // that is healthy, not a failure. Conflating "no data" with "errored"
-      // auto-disabled dio after 3 quiet turns.
-      final bool errored = frag != null && frag.data['error'] != null;
-      if (!errored) {
-        extensionFailures.recordSuccess(ns);
-        continue;
-      }
-      final bool reachedThreshold = extensionFailures.recordFailure(ns);
-      if (reachedThreshold) {
-        const String reason =
-            'auto_disable: 3 consecutive observation failures';
-        _host.disableExtension(ns, reason);
-        await _writer.writeExtensionDisabled(
-          ExtensionDisabledEvent(
-            namespace: ns,
-            reason: reason,
-            turn: _turnIndex,
-          ),
-        );
-      }
-    }
   }
 
   // ===== session loop =====

@@ -99,9 +99,6 @@ class ScriptedCounterHost implements LoopHost {
   ) async {}
 
   @override
-  void disableExtension(String namespace, String reason) {}
-
-  @override
   Set<String> activeExtensionNamespaces() => const <String>{'core'};
 
   @override

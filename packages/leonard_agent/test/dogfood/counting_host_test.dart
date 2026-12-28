@@ -12,7 +12,6 @@ class _FakeHost implements LoopHost {
   int observeCalls = 0;
   int actCalls = 0;
   int notifyCalls = 0;
-  final List<String> disabled = <String>[];
 
   @override
   String get agentsMd => 'md';
@@ -43,11 +42,6 @@ class _FakeHost implements LoopHost {
     Map<String, dynamic> result,
   ) async {
     notifyCalls++;
-  }
-
-  @override
-  void disableExtension(String namespace, String reason) {
-    disabled.add('$namespace:$reason');
   }
 
   @override
@@ -98,9 +92,6 @@ void main() {
         <String, dynamic>{},
       );
       expect(inner.notifyCalls, 1);
-
-      host.disableExtension('router', 'flaky');
-      expect(inner.disabled, <String>['router:flaky']);
     });
   });
 }

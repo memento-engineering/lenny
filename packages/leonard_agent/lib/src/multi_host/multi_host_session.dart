@@ -20,7 +20,6 @@
 library;
 
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:meta/meta.dart';
 import 'package:vm_service/vm_service.dart' show VmService;
@@ -150,7 +149,6 @@ class MultiHostSession implements SessionSurface {
       StreamController<SessionProgressEvent>.broadcast();
   final StreamController<TurnEvent> _turnEvents =
       StreamController<TurnEvent>.broadcast();
-  final Set<String> _disabled = <String>{};
   final Map<String, _HostChannel> _route = <String, _HostChannel>{};
   HandshakeResult? _merged;
   bool _started = false;
@@ -173,9 +171,6 @@ class MultiHostSession implements SessionSurface {
       _turnEvents.add(e);
     }
   }
-
-  /// Extensions auto-disabled this session (unmodifiable view).
-  Set<String> get disabledExtensions => UnmodifiableSetView<String>(_disabled);
 
   /// The merged handshake captured by [start]. Throws [StateError] before
   /// [start] completes (mirrors [LeonardSession.handshake]).
@@ -336,16 +331,6 @@ class MultiHostSession implements SessionSurface {
       );
     }
     return executeAction(rawName, args);
-  }
-
-  /// Record an auto-disable for [namespace]. Per-namespace, which is
-  /// already per-host (each namespace maps to one channel). The routing
-  /// table is unaffected — disable hides tools from `mergedTools`, it does
-  /// not unmap the route. Emits [ExtensionAutoDisabled].
-  @override
-  void disableExtension(String namespace, String reason) {
-    _disabled.add(namespace);
-    _emit(ExtensionAutoDisabled(namespace, reason));
   }
 
   /// Close the session: emit [SessionEnded], close the streams, and dispose

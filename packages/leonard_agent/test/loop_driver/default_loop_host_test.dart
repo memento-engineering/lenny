@@ -266,92 +266,6 @@ void main() {
       );
       await session.end();
     });
-
-    test('mergedTools excludes auto-disabled namespaces', () async {
-      final vm = _fakeVm(
-        extensions: <Map<String, dynamic>>[
-          <String, dynamic>{
-            'namespace': 'router',
-            'tools': <String>['router.go'],
-          },
-          <String, dynamic>{
-            'namespace': 'forms',
-            'tools': <String>['forms.fill'],
-          },
-        ],
-      );
-      final session = await _newStartedSession(vm);
-      final host = DefaultLoopHost.fromSession(
-        session: session,
-        coreTools: <ToolDescriptor>[_tool('core.wait')],
-        extensionTools: <String, List<ToolDescriptor>>{
-          'router': <ToolDescriptor>[_tool('router.go')],
-          'forms': <ToolDescriptor>[_tool('forms.fill')],
-        },
-        goal: 'g',
-        agentsMd: 'a',
-      );
-
-      host.disableExtension('router', 'flaky');
-      expect(
-        host.mergedTools().map((t) => t.name).toList(),
-        equals(<String>['core.wait', 'forms.fill']),
-      );
-      expect(host.activeExtensionNamespaces(), equals(<String>{'forms'}));
-      await session.end();
-    });
-  });
-
-  group('DefaultLoopHost.disableExtension idempotent', () {
-    test('repeated disable on the same namespace emits ExtensionAutoDisabled '
-        'exactly once', () async {
-      final vm = _fakeVm(
-        extensions: <Map<String, dynamic>>[
-          <String, dynamic>{
-            'namespace': 'router',
-            'tools': <String>['router.go'],
-          },
-        ],
-      );
-      final session = await _newStartedSession(vm);
-      final host = DefaultLoopHost.fromSession(
-        session: session,
-        coreTools: <ToolDescriptor>[_tool('core.wait')],
-        extensionTools: <String, List<ToolDescriptor>>{
-          'router': <ToolDescriptor>[_tool('router.go')],
-        },
-        goal: 'g',
-        agentsMd: 'a',
-      );
-
-      // Buffer events so the first disable event isn't dropped before the
-      // listener attaches.
-      final List<ExtensionAutoDisabled> events = <ExtensionAutoDisabled>[];
-      final sub = session.progress.listen((e) {
-        if (e is ExtensionAutoDisabled) events.add(e);
-      });
-
-      host.disableExtension('router', 'flaky #1');
-      host.disableExtension('router', 'flaky #2');
-      host.disableExtension('router', 'flaky #3');
-
-      // Drain the broadcast stream.
-      await Future<void>.delayed(Duration.zero);
-      await sub.cancel();
-
-      expect(events, hasLength(1));
-      expect(events.single.namespace, 'router');
-      expect(events.single.reason, 'flaky #1');
-
-      // State stays disabled regardless of repeats.
-      expect(host.activeExtensionNamespaces(), isEmpty);
-      expect(
-        host.mergedTools().map((t) => t.name).toList(),
-        equals(<String>['core.wait']),
-      );
-
-      await session.end();
-    });
   });
 
   group('DefaultLoopHost.observe', () {
@@ -624,12 +538,14 @@ void main() {
   });
 
   group('DefaultLoopHost integration with LoopDriver', () {
-    test('driver writes one extension_disabled record per auto-disabled '
-        'namespace via TrajectoryWriter', () async {
-      // Three turns where the binding fragment for namespace `flaky`
-      // reports `error`. The driver's extension-failure tracker should
-      // strike out at threshold 3 and emit exactly one
-      // ExtensionDisabledEvent via the writer.
+    test('a run keeps the tools of an extension whose fragment is an '
+        'error', () async {
+      const Map<String, dynamic> fragment = <String, dynamic>{
+        'error': <String, dynamic>{
+          'message': 'Bad state: boom',
+          'context': 'building Flaky',
+        },
+      };
       final vm = _fakeVm(
         extensions: <Map<String, dynamic>>[
           <String, dynamic>{
@@ -645,7 +561,7 @@ void main() {
                 'semantics': <Map<String, dynamic>>[],
                 'errors': <Map<String, dynamic>>[],
               },
-              'flaky': <String, dynamic>{'error': 'boom'},
+              'flaky': fragment,
             },
             'stability': <String, dynamic>{
               'policy': 'action_relative',
@@ -694,23 +610,28 @@ void main() {
         writer: writer,
       );
 
-      // Count extension_disabled records in the trajectory sink.
-      final extensionDisabled = sink.lines
-          .map((l) => jsonDecode(l) as Map<String, dynamic>)
-          .where((r) => r['type'] == 'extension_disabled')
-          .toList();
+      expect(host.mergedTools().map((t) => t.name), contains('flaky.x'));
+      final records = <Map<String, dynamic>>[
+        for (final String line in sink.lines)
+          jsonDecode(line) as Map<String, dynamic>,
+      ];
       expect(
-        extensionDisabled,
-        hasLength(1),
-        reason:
-            'Exactly one extension_disabled record per auto-disabled '
-            'namespace.',
+        records.map((r) => r['type']),
+        isNot(contains('extension_disabled')),
       );
-      expect(extensionDisabled.single['namespace'], 'flaky');
-
-      // Driver still ran (turns continue after auto-disable). The
-      // session terminates with budget_exhausted because the canned
-      // observation never reports core.done.
+      final turns = records
+          .map(TrajectoryRecord.fromJson)
+          .whereType<TurnRecord>()
+          .toList();
+      expect(turns.length, greaterThan(3));
+      for (final TurnRecord turn in turns) {
+        expect(
+          Observation.fromJson(turn.observation).extensions['flaky']?.data,
+          fragment,
+        );
+      }
+      // The canned decision never declares the goal done, so the run ends on
+      // its budget and not on the failed extension.
       expect(term.outcome, isNot(SessionOutcome.harnessError));
 
       await session.end();

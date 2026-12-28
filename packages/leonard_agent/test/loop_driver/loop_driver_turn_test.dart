@@ -34,6 +34,9 @@ class _FakeProvider extends ModelProvider {
   /// failed-action toolResult carry-forward).
   final List<ConversationSnapshot> seenSnapshots = <ConversationSnapshot>[];
 
+  /// Schemas passed to [decide], in order.
+  final List<ActionSchema> seenSchemas = <ActionSchema>[];
+
   @override
   ModelCapabilities get capabilities => const ModelCapabilities(
     vision: false,
@@ -52,6 +55,7 @@ class _FakeProvider extends ModelProvider {
   ) async {
     calls.add('decide');
     seenSnapshots.add(snapshot);
+    seenSchemas.add(schema);
     if (_i >= script.length) {
       throw StateError('no more scripted decisions');
     }
@@ -66,9 +70,8 @@ class _FakeHost implements LoopHost {
   final List<Observation> observations;
   int _obsI = 0;
 
-  /// Tools list (constant unless mutated by disableExtension).
+  /// Tools list, the same in every turn.
   final List<ToolDescriptor> tools;
-  final Set<String> _disabled = <String>{};
   Set<String> _activeNamespaces = <String>{};
 
   Future<Map<String, dynamic>> Function(String tool, Map<String, dynamic> args)?
@@ -127,22 +130,9 @@ class _FakeHost implements LoopHost {
   }
 
   @override
-  void disableExtension(String namespace, String reason) {
-    calls.add('disableExtension:$namespace');
-    _disabled.add(namespace);
-    _activeNamespaces = _activeNamespaces.where((n) => n != namespace).toSet();
-  }
-
-  @override
   List<ToolDescriptor> mergedTools() {
     calls.add('mergedTools');
-    return tools.where((t) {
-      // Filter out tools belonging to disabled namespaces.
-      final dot = t.name.indexOf('.');
-      if (dot < 0) return true;
-      final ns = t.name.substring(0, dot);
-      return !_disabled.contains(ns);
-    }).toList();
+    return tools;
   }
 
   @override
@@ -150,8 +140,6 @@ class _FakeHost implements LoopHost {
     calls.add('activeExtensionNamespaces');
     return _activeNamespaces;
   }
-
-  Set<String> get disabledExtensions => _disabled;
 }
 
 // =====================================================================
@@ -358,13 +346,11 @@ void main() {
       final r = await driver.runTurn();
       expect(r.index, 0);
 
-      // Observable call sequence: observe → activeExtensionNamespaces (during
-      // strike accounting; called at least once) → mergedTools (prompt) →
-      // decide → executeAction → notifyExtensions. The exact order is the
-      // load-bearing part.
+      // Observable call sequence: observe → mergedTools (prompt) → decide →
+      // executeAction → notifyExtensions. The exact order is the load-bearing
+      // part.
       final calls = host.calls;
-      // Drop bookkeeping calls (activeExtensionNamespaces) for ordering check.
-      // Also drop the one-shot mergedTools() call from driver construction
+      // Drop the one-shot mergedTools() call from driver construction
       // (the conversation builder needs the tool list to compose the
       // system message); the per-turn mergedTools() inside runTurn is
       // what the test asserts is still load-bearing.
@@ -895,44 +881,24 @@ void main() {
       expect(driver.doneReason, 'reached login');
     });
 
-    test(
-      'extension observation error increments tracker; no auto-disable yet',
-      () async {
-        final sink = _MemorySink();
-        final writer = await _newWriter(sink);
-        final host = _FakeHost(
-          observations: <Observation>[
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'error': 'boom'},
+    test('an extension whose fragment is an error for ten turns keeps its '
+        'tools and its fragment', () async {
+      const Map<String, dynamic> fragment = <String, dynamic>{
+        'error': <String, dynamic>{
+          'message': 'Bad state: boom',
+          'context': 'building RouterView',
+        },
+      };
+      final sink = _MemorySink();
+      final writer = await _newWriter(sink);
+      final host = _FakeHost(
+        observations: <Observation>[
+          for (int turn = 0; turn < 10; turn++)
+            _obsWithExtensions(const <String, Map<String, dynamic>>{
+              'router': fragment,
             }),
-          ],
-          tools: <ToolDescriptor>[_coreWait()],
-        );
-        host.setActiveNamespaces(<String>{'router'});
-        final provider = _FakeProvider(
-          script: <ModelDecision>[
-            ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-          ],
-        );
-        final driver = _newDriver(
-          host: host,
-          provider: provider,
-          writer: writer,
-        );
-        await driver.runTurn();
-        expect(driver.extensionFailures.failuresFor('router'), 1);
-        expect(host.disabledExtensions, isEmpty);
-      },
-    );
-
-    test(
-      'three extension observation errors auto-disable that extension',
-      () async {
-        final sink = _MemorySink();
-        final writer = await _newWriter(sink);
-        final tools = <ToolDescriptor>[
+        ],
+        tools: <ToolDescriptor>[
           _coreWait(),
           const ToolDescriptor(
             name: 'router.go',
@@ -943,178 +909,47 @@ void main() {
               'additionalProperties': false,
             },
           ),
-        ];
-        final host = _FakeHost(
-          observations: <Observation>[
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'error': 'boom'},
-            }),
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'error': 'boom'},
-            }),
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'error': 'boom'},
-            }),
-          ],
-          tools: tools,
-        );
-        host.setActiveNamespaces(<String>{'router'});
-        final provider = _FakeProvider(
-          script: <ModelDecision>[
+        ],
+      );
+      host.setActiveNamespaces(<String>{'router'});
+      final provider = _FakeProvider(
+        script: <ModelDecision>[
+          for (int turn = 0; turn < 10; turn++)
             ModelDecision(
               action: (tool: 'core.wait', args: <String, dynamic>{}),
             ),
-            ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-            ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-          ],
-        );
-        final driver = _newDriver(
-          host: host,
-          provider: provider,
-          writer: writer,
-        );
+        ],
+      );
+      final driver = _newDriver(host: host, provider: provider, writer: writer);
 
+      for (int turn = 0; turn < 10; turn++) {
         await driver.runTurn();
-        await driver.runTurn();
-        await driver.runTurn();
+      }
 
-        expect(host.disabledExtensions, contains('router'));
-        // Exactly one disableExtension call.
-        final disableCalls = host.calls
-            .where((c) => c == 'disableExtension:router')
-            .length;
-        expect(disableCalls, 1);
-        // Exactly one extension_disabled trajectory record.
-        final disabledRecords = sink.lines.where((l) {
-          final j = jsonDecode(l);
-          return j is Map && j['type'] == 'extension_disabled';
-        }).toList();
-        expect(disabledRecords, hasLength(1));
-        final j = jsonDecode(disabledRecords.first) as Map<String, dynamic>;
-        expect(j['namespace'], 'router');
-        expect(j['turn'], 2);
-      },
-    );
-
-    test(
-      'successful extension observation between failures resets the counter',
-      () async {
-        final sink = _MemorySink();
-        final writer = await _newWriter(sink);
-        final host = _FakeHost(
-          observations: <Observation>[
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'error': 'boom'},
-            }),
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'route': '/home'},
-            }),
-            _obsWithExtensions(<String, Map<String, dynamic>>{
-              'router': <String, dynamic>{'error': 'boom'},
-            }),
-          ],
-          tools: <ToolDescriptor>[_coreWait()],
-        );
-        host.setActiveNamespaces(<String>{'router'});
-        final provider = _FakeProvider(
-          script: <ModelDecision>[
-            ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-            ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-            ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-          ],
-        );
-        final driver = _newDriver(
-          host: host,
-          provider: provider,
-          writer: writer,
-        );
-
-        await driver.runTurn();
-        expect(driver.extensionFailures.failuresFor('router'), 1);
-        await driver.runTurn();
-        expect(driver.extensionFailures.failuresFor('router'), 0);
-        await driver.runTurn();
-        expect(driver.extensionFailures.failuresFor('router'), 1);
-        expect(host.disabledExtensions, isEmpty);
-      },
-    );
-  });
-
-  group('LoopDriver._accountExtensionStrikes core-namespace exemption', () {
-    test(
-      'core is never disabled even after 4 turns with no curr.extensions[core]',
-      () async {
-        final sink = _MemorySink();
-        final writer = await _newWriter(sink);
-        // 'core' is in activeExtensionNamespaces; curr.extensions never has 'core'.
-        // 'dio' is also active but always absent from extensions — a healthy extension
-        // that simply has nothing to report (no in-flight/recent requests), NOT
-        // a failure.
-        final host = _FakeHost(
-          observations: List.generate(
-            6,
-            (_) => _obsWithExtensions(const <String, Map<String, dynamic>>{}),
-          ),
-          tools: <ToolDescriptor>[
-            _coreDone(),
-            _coreWait(),
-            const ToolDescriptor(
-              name: 'dio.fetch',
-              description: 'fetch',
-              inputSchema: <String, dynamic>{'type': 'object'},
-            ),
-          ],
-        );
-        host.setActiveNamespaces(<String>{'core', 'dio'});
-        final provider = _FakeProvider(
-          script: List.generate(
-            4,
-            (_) => ModelDecision(
-              action: (tool: 'core.wait', args: <String, dynamic>{}),
-            ),
-          ),
-        );
-        final driver = _newDriver(
-          host: host,
-          provider: provider,
-          writer: writer,
-        );
-
-        for (var i = 0; i < 4; i++) {
-          await driver.runTurn();
-        }
-
+      expect(provider.seenSchemas, hasLength(10));
+      for (final ActionSchema schema in provider.seenSchemas) {
+        expect(jsonEncode(schema.toJson()), contains('"const":"router.go"'));
+      }
+      expect(provider.seenSnapshots, hasLength(10));
+      for (final ConversationSnapshot snapshot in provider.seenSnapshots) {
+        final UserTurn turn = snapshot.turns.last as UserTurn;
+        expect(turn.observation.extensions['router']?.data, fragment);
+      }
+      final records = <Map<String, dynamic>>[
+        for (final String line in sink.lines)
+          jsonDecode(line) as Map<String, dynamic>,
+      ];
+      expect(records.map((r) => r['type']), <String>[
+        'header',
+        for (int turn = 0; turn < 10; turn++) 'turn',
+      ]);
+      for (final Map<String, dynamic> record in records.skip(1)) {
+        final TurnRecord turn = TrajectoryRecord.fromJson(record) as TurnRecord;
         expect(
-          host.disabledExtensions,
-          isNot(contains('core')),
-          reason:
-              'core must never be auto-disabled regardless of how many '
-              'turns pass without a curr.extensions[core] entry',
+          Observation.fromJson(turn.observation).extensions['router']?.data,
+          fragment,
         );
-        expect(
-          host.mergedTools().map((t) => t.name),
-          contains('core.wait'),
-          reason: 'core tools must remain in mergedTools after 4 turns',
-        );
-        expect(
-          host.disabledExtensions,
-          isNot(contains('dio')),
-          reason:
-              'an extension that is merely absent from curr.extensions (null '
-              'fragment = nothing to report) is healthy and must NOT be '
-              'auto-disabled; only an explicit error fragment is a strike',
-        );
-      },
-    );
+      }
+    });
   });
 }

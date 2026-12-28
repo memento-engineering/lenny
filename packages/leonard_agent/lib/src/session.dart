@@ -5,7 +5,6 @@
 library;
 
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:meta/meta.dart';
@@ -34,9 +33,6 @@ import 'vm_service_client.dart';
 /// 2. `start(goal, config)` — performs handshake, emits [SessionStarted].
 /// 3. `observe()` / `act(...)` — repeatable until [end].
 /// 4. `end()` — emits [SessionEnded], closes streams and connection.
-///
-/// `disableExtension(...)` is callable any time after construction (used by
-/// the auto-disable policy in .18) and emits [ExtensionAutoDisabled].
 class LeonardSession implements SessionSurface {
   LeonardSession._(this._client) : _puller = ObservationPuller(_client);
 
@@ -73,7 +69,6 @@ class LeonardSession implements SessionSurface {
       StreamController<SessionProgressEvent>.broadcast();
   final StreamController<TurnEvent> _turnEvents =
       StreamController<TurnEvent>.broadcast();
-  final Set<String> _disabled = <String>{};
   HandshakeResult? _handshake;
   bool _started = false;
   bool _ended = false;
@@ -99,10 +94,6 @@ class LeonardSession implements SessionSurface {
       _turnEvents.add(e);
     }
   }
-
-  /// Extensions that have been auto-disabled this session (via
-  /// [disableExtension]). Returned as an unmodifiable view.
-  Set<String> get disabledExtensions => UnmodifiableSetView<String>(_disabled);
 
   /// The handshake result captured by [start]. Throws [StateError] if
   /// [start] has not yet completed.
@@ -255,15 +246,6 @@ class LeonardSession implements SessionSurface {
       );
     }
     return _client.executeAction(rawName, args);
-  }
-
-  /// Record an auto-disable for [namespace] with a human-readable
-  /// [reason]. Emits [ExtensionAutoDisabled]. Idempotent — disabling the
-  /// same extension twice still emits, so listeners can surface repeats.
-  @override
-  void disableExtension(String namespace, String reason) {
-    _disabled.add(namespace);
-    _emit(ExtensionAutoDisabled(namespace, reason));
   }
 
   /// Close the session: emit [SessionEnded], close the progress stream,

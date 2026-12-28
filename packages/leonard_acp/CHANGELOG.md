@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** a failed extension is shown in place and never disabled.
+  `ScriptedCounterHost` no longer has `disableExtension`, because `LoopHost` in
+  `leonard_agent` lost it.
+  Migration: delete each call of it.
+
 ## 0.2.2
 
 - Fix: GitHub Copilot CLI sessions failed at the handshake. Leonard sent

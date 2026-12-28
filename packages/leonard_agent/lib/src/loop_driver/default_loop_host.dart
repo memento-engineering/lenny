@@ -6,8 +6,8 @@
 /// for schema-bearing bindings, qualified [ToolDescriptor]s. The caller
 /// (CLI / DevTools) projects core descriptors into [coreTools] and enabled
 /// extension descriptors into [extensionTools]. This host intersects that
-/// extension map with the active handshake namespaces, then subtracts
-/// auto-disabled namespaces to produce the per-turn merged tool list.
+/// extension map with the active handshake namespaces to produce the per-turn
+/// merged tool list. An extension whose observation failed stays in it.
 ///
 /// Transport-level failures (`RPCError`s reported as
 /// connection-disposed/closed, or a bare `StateError` from a disposed
@@ -40,10 +40,6 @@ import 'types.dart';
 /// when its socket layer is torn down mid-call.
 const Set<int> _kTransportRpcCodes = <int>{-32000, -32603};
 
-/// The core namespace must never be disabled — its tools are essential
-/// for every agent action. Disabling it collapses the action-schema oneOf.
-const String _kCoreNamespace = 'core';
-
 class DefaultLoopHost implements LoopHost {
   /// Build a host on top of an already-`start()`ed [SessionSurface]
   /// (a single-host `LeonardSession` or a multi-host `MultiHostSession`).
@@ -51,8 +47,7 @@ class DefaultLoopHost implements LoopHost {
   /// * [coreTools] — base tool list always included in `mergedTools()`.
   /// * [extensionTools] — extension tool descriptors keyed by namespace.
   ///   Entries whose key is absent from the handshake manifest are
-  ///   ignored; entries whose namespace is later auto-disabled are
-  ///   excluded from `mergedTools()`/`activeExtensionNamespaces()`.
+  ///   ignored.
   /// * [goal], [agentsMd] — pre-loaded session text (no disk reads
   ///   inside the host).
   /// * [policy] — stability policy applied to every `observe()` call.
@@ -80,7 +75,6 @@ class DefaultLoopHost implements LoopHost {
   final String _goal;
   final String _agentsMd;
   final StabilityPolicy _policy;
-  final Set<String> _disabled = <String>{};
 
   @override
   String get goal => _goal;
@@ -92,9 +86,7 @@ class DefaultLoopHost implements LoopHost {
   Set<String> activeExtensionNamespaces() {
     return <String>{
       for (final p in _session.handshake.extensions)
-        if (_extensionTools.containsKey(p.namespace) &&
-            !_disabled.contains(p.namespace))
-          p.namespace,
+        if (_extensionTools.containsKey(p.namespace)) p.namespace,
     };
   }
 
@@ -105,20 +97,6 @@ class DefaultLoopHost implements LoopHost {
       out.addAll(_extensionTools[ns]!);
     }
     return List<ToolDescriptor>.unmodifiable(out);
-  }
-
-  @override
-  void disableExtension(String namespace, String reason) {
-    // Defense-in-depth: core is essential and must never be removed.
-    // The primary guard lives in LoopDriver._accountExtensionStrikes, but
-    // we reject any call here too to prevent future callers from
-    // accidentally stripping core tools.
-    if (namespace == _kCoreNamespace) return;
-    if (_disabled.add(namespace)) {
-      _session.disableExtension(namespace, reason);
-    }
-    // Repeated disables are no-ops: ExtensionAutoDisabled fires exactly
-    // once per namespace because the host short-circuits.
   }
 
   @override

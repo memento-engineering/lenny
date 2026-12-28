@@ -24,8 +24,6 @@ export 'src/loop_driver/provider_transport.dart'
         kMaxDetailLength,
         scrubCredentials;
 export 'src/loop_driver/session_surface.dart' show SessionSurface;
-export 'src/loop_driver/extension_failure_tracker.dart'
-    show ExtensionFailureTracker;
 export 'src/loop_driver/extension_tools.dart'
     show
         buildExtensionTools,
@@ -98,7 +96,6 @@ export 'src/types.dart'
     show
         LeonardConfig,
         HandshakeResult,
-        ExtensionAutoDisabled,
         ExtensionManifestEntry,
         SessionEnded,
         SessionProgressEvent,

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Breaking:** a failed extension is shown in place and never disabled.
+  An `error` in an extension's fragment is data like any other: it reaches the
+  prompt and the trajectory, and the extension keeps its tools in every turn.
+  Before, three such fragments in a row disabled the extension.
+  Removed are `ExtensionFailureTracker`, `LoopDriver.extensionFailures`,
+  `ExtensionAutoDisabled`, `TrajectoryWriter.writeExtensionDisabled`,
+  `disableExtension` on `LoopHost`, `SessionSurface`, `DefaultLoopHost`,
+  `LeonardSession` and `MultiHostSession`, and `disabledExtensions` on
+  `LeonardSession` and `MultiHostSession`.
+  An `extension_disabled` record of an earlier run is still read into an
+  `ExtensionDisabledEvent`. Nothing writes one any more.
+  Migration: delete the `disableExtension` override from your own `LoopHost`,
+  and read `error` in an extension's fragment to learn that it failed.
 - **Breaking:** the agent speaks
   protocol version 3 only, in which a reply files every fragment under its
   namespace in one `document`. A session with a host of another version, or of
