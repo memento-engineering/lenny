@@ -9,12 +9,20 @@ import 'package:test/test.dart';
 
 void main() {
   group('ExplorationHost wire shapes', () {
+    test('the handshake states protocol version 3', () async {
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[_DemoExtension()],
+      );
+      final hs = jsonDecode(await host.handshakeJson()) as Map<String, dynamic>;
+      expect(hs['protocolVersion'], '3');
+    });
+
     test('handshake advertises protocol version + tool manifest', () async {
       final host = ExplorationHost(
         extensions: <LeonardExtension>[_DemoExtension()],
       );
       final hs = jsonDecode(await host.handshakeJson()) as Map<String, dynamic>;
-      expect(hs['protocolVersion'], '2');
+      expect(hs['protocolVersion'], '3');
       final exts = (hs['extensions'] as List).cast<Map<String, dynamic>>();
       expect(exts, hasLength(1));
       expect(exts.single['namespace'], 'demo');
