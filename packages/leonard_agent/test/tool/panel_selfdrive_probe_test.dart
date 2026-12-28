@@ -18,11 +18,13 @@ void main() {
         'extensions': <dynamic>[],
       },
       observationBundle: <String, dynamic>{
-        'semantics': <dynamic>[],
-        'routes': <dynamic>[],
-        'errors': <dynamic>[],
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'semantics': <dynamic>[],
+            'errors': <dynamic>[],
+          },
+        },
         'stability': <String, dynamic>{'policy': 'action-relative'},
-        'extensions': <String, dynamic>{},
       },
     );
 

@@ -101,5 +101,5 @@ class ObservationEnvelopeError extends Error {
   String toString() =>
       'ObservationEnvelopeError: malformed Observation envelope from '
       'isolate "$isolateId"; top-level keys: $keySummary. Expected value '
-      'to contain either a semantics list or an extensions map.';
+      'to hold a document map.';
 }

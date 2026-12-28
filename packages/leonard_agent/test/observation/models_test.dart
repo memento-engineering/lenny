@@ -308,6 +308,173 @@ void main() {
     });
   });
 
+  group('Observation.fromWire', () {
+    test('types every part of a full reply', () {
+      final Observation o = Observation.fromWire(<String, dynamic>{
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'semantics': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 1,
+                'role': 'button',
+                'label': 'OK',
+                'rect': <int>[0, 0, 100, 50],
+              },
+              <String, dynamic>{
+                'id': 2,
+                'role': 'text',
+                'rect': <int>[0, 60, 100, 80],
+              },
+            ],
+            'route_layers': <Object?>[
+              <String, Object?>{'node': 1, 'name': 'Home'},
+            ],
+            'errors': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'seq': 7,
+                'message': 'boom',
+                'frames': <String>['#0  main'],
+                'wallClockOffsetMs': 123,
+              },
+            ],
+          },
+          'router': <String, dynamic>{'path': '/home'},
+        },
+        'stability': <String, dynamic>{
+          'policy': 'action_relative',
+          'terminated_by': 'idle',
+          'duration_ms': 42,
+          'settled': false,
+          'framework_busy': <String, dynamic>{'anyBusy': false},
+          'extensions_busy': const <Object>[],
+        },
+        'screenshot_png_b64': 'AAAA',
+      });
+
+      expect(o.core.nodes.keys, equals(<int>{1, 2}));
+      expect(o.core.nodes[1]!.label, equals('OK'));
+      expect(o.core.nodes[1]!.rect, equals(<int>[0, 0, 100, 50]));
+      expect(o.core.routeLayers, const <RouteLayer>[
+        RouteLayer(node: 1, name: 'Home'),
+      ]);
+      expect(o.core.errors.single.message, equals('boom'));
+      expect(o.extensions.keys, <String>['router']);
+      expect(o.extensions['router']!.namespace, equals('router'));
+      expect(
+        o.extensions['router']!.data,
+        equals(<String, dynamic>{'path': '/home'}),
+      );
+      expect(o.extensions['router']!.deltaFriendly, isFalse);
+      expect(o.stability.policy, equals('action_relative'));
+      expect(o.stability.terminatedBy, equals('idle'));
+      expect(o.stability.durationMs, equals(42));
+      expect(o.stability.settled, isFalse);
+      expect(o.screenshot, 'AAAA');
+    });
+
+    test('a reply with no core has an empty core', () {
+      final Observation o = Observation.fromWire(<String, dynamic>{
+        'document': <String, dynamic>{
+          'tmux': <String, dynamic>{'pane': 'main'},
+        },
+      });
+      expect(o.core, CoreFragment.empty);
+      expect(o.extensions['tmux']!.data, <String, dynamic>{'pane': 'main'});
+      expect(o.stability, StabilityMetadata.empty);
+      expect(o.screenshot, isNull);
+    });
+
+    test('a missing or malformed part is empty, and nothing throws', () {
+      for (final Map<String, dynamic> value in <Map<String, dynamic>>[
+        <String, dynamic>{},
+        <String, dynamic>{'document': <Object>[]},
+        <String, dynamic>{'document': <String, dynamic>{}},
+        <String, dynamic>{
+          'document': <String, dynamic>{'core': 'none'},
+        },
+        <String, dynamic>{
+          'document': <String, dynamic>{
+            'core': <String, dynamic>{
+              'semantics': 'none',
+              'route_layers': 1,
+              'errors': <String, dynamic>{},
+            },
+          },
+          'stability': 'none',
+          'screenshot_png_b64': 42,
+        },
+      ]) {
+        expect(
+          Observation.fromWire(value),
+          Observation.empty(),
+          reason: '$value',
+        );
+      }
+    });
+
+    test('a malformed record is passed over and the rest is kept', () {
+      final Observation o = Observation.fromWire(<String, dynamic>{
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'semantics': <Object>[
+              <String, dynamic>{
+                'id': 1,
+                'role': 'button',
+                'rect': <int>[0, 0, 1, 1],
+              },
+              // Missing rect.
+              <String, dynamic>{'id': 2, 'role': 'text'},
+              // Wrong type.
+              'nope',
+            ],
+            'route_layers': <Object?>[
+              <String, Object?>{'node': 4, 'name': null},
+              <String, Object?>{'node': 7, 'name': 'inbox'},
+              <String, Object?>{'name': 'no node'},
+              'not a map',
+            ],
+            'errors': <Object>[
+              'nope',
+              <String, dynamic>{'seq': 1, 'message': 'boom'},
+            ],
+          },
+          'text': 'no map',
+          'router': <String, dynamic>{'path': '/x'},
+        },
+      });
+      expect(o.core.nodes.keys, equals(<int>{1}));
+      expect(o.core.routeLayers, const <RouteLayer>[
+        RouteLayer(node: 4),
+        RouteLayer(node: 7, name: 'inbox'),
+      ]);
+      expect(o.core.errors.single.message, 'boom');
+      expect(o.extensions['text']!.data, isEmpty);
+      expect(o.extensions['router']!.data, <String, dynamic>{'path': '/x'});
+    });
+
+    test('an extension fragment is read in both of its shapes', () {
+      final Observation o = Observation.fromWire(<String, dynamic>{
+        'document': <String, dynamic>{
+          'bare': <String, dynamic>{'path': '/x', '_delta_friendly': true},
+          'envelope': <String, dynamic>{
+            'namespace': 'envelope',
+            'data': <String, dynamic>{'path': '/x'},
+            'delta_friendly': true,
+          },
+        },
+      });
+      expect(o.extensions['bare']!.deltaFriendly, isTrue);
+      // The flag stays visible inside `data`: it marks how the fragment is
+      // diffed.
+      expect(o.extensions['bare']!.data, <String, dynamic>{
+        'path': '/x',
+        '_delta_friendly': true,
+      });
+      expect(o.extensions['envelope']!.deltaFriendly, isTrue);
+      expect(o.extensions['envelope']!.data, <String, dynamic>{'path': '/x'});
+    });
+  });
+
   group('StabilityMetadata settled (lenny-r1k2x)', () {
     test('parses true and false, re-emits them, and joins equality', () {
       for (final bool v in <bool>[true, false]) {

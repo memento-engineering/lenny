@@ -41,7 +41,8 @@ class RecordingVmService extends VmService {
          contractVersion: contractVersion,
          extensions: extensions,
          capabilities: capabilities,
-         observation: observation ?? <String, dynamic>{},
+         observation:
+             observation ?? <String, dynamic>{'document': <String, dynamic>{}},
          observeDelay: observeDelay,
        );
 
@@ -58,7 +59,8 @@ class RecordingVmService extends VmService {
   final List<Map<String, dynamic>> extensions;
   final List<String> capabilities;
 
-  /// The wire bundle returned (wrapped) by get_stable_observation.
+  /// The reply's `value`, which get_stable_observation returns wrapped. An
+  /// empty `document` when none is given.
   final Map<String, dynamic> observation;
 
   /// Artificial latency on get_stable_observation (to simulate a slow host).

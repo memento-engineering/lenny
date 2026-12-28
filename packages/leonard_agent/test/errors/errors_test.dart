@@ -73,6 +73,7 @@ void main() {
       expect(error.topLevelKeys, <String>['result', 'type']);
       expect(error.keySummary, '[result, type]');
       expect(error.toString(), contains('panel-isolate'));
+      expect(error.toString(), contains('document map'));
     });
   });
 }

@@ -77,21 +77,24 @@ _FakeVmService _fakeVm({
           : <String, dynamic>{
               'type': 'Observation',
               'value': <String, dynamic>{
-                'semantics': <Map<String, dynamic>>[
-                  <String, dynamic>{
-                    'id': 1,
-                    'role': 'button',
-                    'label': 'OK',
-                    'state': <String>[],
-                    'actions': <String>['tap'],
-                    'rect': <int>[0, 0, 100, 40],
+                'document': <String, dynamic>{
+                  'core': <String, dynamic>{
+                    'semantics': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'id': 1,
+                        'role': 'button',
+                        'label': 'OK',
+                        'state': <String>[],
+                        'actions': <String>['tap'],
+                        'rect': <int>[0, 0, 100, 40],
+                      },
+                    ],
+                    'route_layers': <Map<String, dynamic>>[
+                      <String, dynamic>{'node': 1, 'name': 'Home'},
+                    ],
+                    'errors': <Map<String, dynamic>>[],
                   },
-                ],
-                'route_layers': <Map<String, dynamic>>[
-                  <String, dynamic>{'node': 1, 'name': 'Home'},
-                ],
-                'errors': <Map<String, dynamic>>[],
-                'extensions': <String, dynamic>{},
+                },
                 'stability': <String, dynamic>{
                   'policy': 'action_relative',
                   'terminated_by': 'all_idle',
@@ -637,10 +640,11 @@ void main() {
         observationHandler: (method, args) async => <String, dynamic>{
           'type': 'Observation',
           'value': <String, dynamic>{
-            'semantics': <Map<String, dynamic>>[],
-            'routes': <String>['/'],
-            'errors': <Map<String, dynamic>>[],
-            'extensions': <String, dynamic>{
+            'document': <String, dynamic>{
+              'core': <String, dynamic>{
+                'semantics': <Map<String, dynamic>>[],
+                'errors': <Map<String, dynamic>>[],
+              },
               'flaky': <String, dynamic>{'error': 'boom'},
             },
             'stability': <String, dynamic>{

@@ -64,21 +64,24 @@ VmServiceClient _handshakeOnlyClient({
   });
 }
 
-/// A whole reply whose core encodes to between 100,000 and 131,072 bytes.
+/// A whole reply whose value encodes to between 100,000 and 131,072 bytes.
 Map<String, dynamic> _largeReply() {
-  final Map<String, dynamic> core = <String, dynamic>{
-    'semantics': <Map<String, dynamic>>[
-      for (int i = 0; i < 700; i++)
-        <String, dynamic>{
-          'id': i,
-          'role': 'text',
-          'label': 'record $i ${'x' * 90}',
-          'rect': <int>[0, i, 100, i + 1],
-        },
-    ],
-    'routes': <String>[],
-    'route_layers': <Object>[],
-    'errors': <Object>[],
+  final Map<String, dynamic> value = <String, dynamic>{
+    'document': <String, dynamic>{
+      'core': <String, dynamic>{
+        'semantics': <Map<String, dynamic>>[
+          for (int i = 0; i < 700; i++)
+            <String, dynamic>{
+              'id': i,
+              'role': 'text',
+              'label': 'record $i ${'x' * 90}',
+              'rect': <int>[0, i, 100, i + 1],
+            },
+        ],
+        'route_layers': <Object>[],
+        'errors': <Object>[],
+      },
+    },
     'stability': <String, dynamic>{
       'policy': 'action_relative',
       'terminated_by': 'idle',
@@ -88,13 +91,10 @@ Map<String, dynamic> _largeReply() {
     },
   };
   expect(
-    utf8.encode(jsonEncode(core)).length,
+    utf8.encode(jsonEncode(value)).length,
     inInclusiveRange(100000, 131072),
   );
-  return <String, dynamic>{
-    'type': 'Observation',
-    'value': <String, dynamic>{...core, 'extensions': <String, dynamic>{}},
-  };
+  return <String, dynamic>{'type': 'Observation', 'value': value};
 }
 
 /// A client that answers each observation with [_largeReply] and records the
@@ -186,11 +186,15 @@ void main() {
         return _resp(<String, dynamic>{
           'type': 'Observation',
           'value': <String, dynamic>{
-            'semantics': const <Object>[],
-            'route_layers': const <Object>[
-              <String, dynamic>{'node': 1, 'name': 'Home'},
-            ],
-            'errors': const <Object>[],
+            'document': <String, dynamic>{
+              'core': <String, dynamic>{
+                'semantics': const <Object>[],
+                'route_layers': const <Object>[
+                  <String, dynamic>{'node': 1, 'name': 'Home'},
+                ],
+                'errors': const <Object>[],
+              },
+            },
             'stability': <String, dynamic>{
               'policy': 'action_relative',
               'terminated_by': 'idle',
@@ -198,7 +202,6 @@ void main() {
               'framework_busy': <String, dynamic>{'anyBusy': false},
               'extensions_busy': const <Object>[],
             },
-            'extensions': const <String, dynamic>{},
           },
         });
       });
@@ -235,9 +238,12 @@ void main() {
           return _resp(<String, dynamic>{
             'type': 'Response',
             'value': <String, dynamic>{
-              'semantics': <Object>[],
-              'routes': <String>[],
-              'errors': <Object>[],
+              'document': <String, dynamic>{
+                'core': <String, dynamic>{
+                  'semantics': <Object>[],
+                  'errors': <Object>[],
+                },
+              },
               'stability': <String, dynamic>{
                 'policy': 'action_relative',
                 'terminated_by': 'idle',
@@ -245,7 +251,6 @@ void main() {
                 'framework_busy': <String, dynamic>{'anyBusy': false},
                 'extensions_busy': <Object>[],
               },
-              'extensions': <String, dynamic>{},
             },
           });
         });
@@ -333,8 +338,8 @@ void main() {
           return _resp(<String, dynamic>{
             'type': 'Observation',
             'value': <String, dynamic>{
-              'semantics': <Object>[],
-              'extensions': <String, dynamic>{
+              'document': <String, dynamic>{
+                'core': <String, dynamic>{'semantics': <Object>[]},
                 for (final String ns in <String>['a', 'b', 'c']) ns: fragment,
               },
             },

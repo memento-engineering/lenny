@@ -18,16 +18,19 @@ const Map<String, dynamic> _handshake = <String, dynamic>{
 };
 
 const Map<String, dynamic> _observation = <String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'id': 1,
-      'role': 'tab',
-      'label': 'Conversation',
-      'rect': <int>[0, 0, 120, 40],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'role': 'tab',
+          'label': 'Conversation',
+          'rect': <int>[0, 0, 120, 40],
+        },
+      ],
+      'errors': <dynamic>[],
     },
-  ],
-  'routes': <String>[],
-  'errors': <dynamic>[],
+  },
   'stability': <String, dynamic>{
     'policy': 'action-relative',
     'terminated_by': 'idle',
@@ -35,7 +38,6 @@ const Map<String, dynamic> _observation = <String, dynamic>{
     'framework_busy': false,
     'extensions_busy': <dynamic>[],
   },
-  'extensions': <String, dynamic>{},
 };
 
 LeonardVmServiceFake _fake(List<IsolateRef> isolates) {

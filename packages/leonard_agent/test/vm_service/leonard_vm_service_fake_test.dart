@@ -31,13 +31,16 @@ Map<String, dynamic> _bundle({
   String layer = 'Login',
   List<Map<String, dynamic>> semantics = const <Map<String, dynamic>>[],
 }) => <String, dynamic>{
-  'semantics': semantics,
-  'route_layers': <Map<String, dynamic>>[
-    <String, dynamic>{'node': 1, 'name': layer},
-  ],
-  'errors': const <dynamic>[],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': semantics,
+      'route_layers': <Map<String, dynamic>>[
+        <String, dynamic>{'node': 1, 'name': layer},
+      ],
+      'errors': const <dynamic>[],
+    },
+  },
   'stability': <String, dynamic>{'policy': 'action_relative', 'reason': 'idle'},
-  'extensions': const <String, dynamic>{},
 };
 
 // ---------------------------------------------------------------------------
@@ -68,7 +71,9 @@ void main() {
       expect(r.json!['type'], 'Observation');
       final Map<String, dynamic> value = (r.json!['value'] as Map)
           .cast<String, dynamic>();
-      expect(value['route_layers'], <Object>[
+      final Map<String, dynamic> document = (value['document'] as Map)
+          .cast<String, dynamic>();
+      expect((document['core'] as Map)['route_layers'], <Object>[
         <String, dynamic>{'node': 1, 'name': 'Home'},
       ]);
     });

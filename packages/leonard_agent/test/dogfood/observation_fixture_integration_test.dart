@@ -36,39 +36,41 @@ const Map<String, dynamic> _kHandshake = <String, dynamic>{
   'extensions': <dynamic>[],
 };
 
-/// The fixture body in the binding's wire shape (top-level
-/// `semantics`/`route_layers`/`errors`/`stability`/`extensions`, mirroring
-/// what the binding spreads into the observation response). This is the
-/// shape `Observation.fromJson` consumes; [LeonardVmServiceFake]
+/// The fixture body as the binding sends it: one `document` with the core's
+/// fragment under `core`, and `stability` beside it. This is the
+/// shape `Observation.fromWire` consumes; [LeonardVmServiceFake]
 /// returns it verbatim under the `{type: 'Observation', value: <body>}`
 /// envelope — the same contract previously held by `BindingVmServiceFake`.
 const Map<String, dynamic> _kFixtureBody = <String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'id': 1,
-      'role': 'textfield',
-      'label': 'Email',
-      'rect': <int>[0, 0, 100, 40],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'role': 'textfield',
+          'label': 'Email',
+          'rect': <int>[0, 0, 100, 40],
+        },
+        <String, dynamic>{
+          'id': 2,
+          'role': 'textfield',
+          'label': 'Password',
+          'rect': <int>[0, 50, 100, 90],
+        },
+        <String, dynamic>{
+          'id': 3,
+          'role': 'button',
+          'label': 'Sign in',
+          'rect': <int>[0, 100, 100, 140],
+        },
+      ],
+      'route_layers': <Map<String, dynamic>>[
+        <String, dynamic>{'node': 1, 'name': 'Login'},
+      ],
+      'errors': <Map<String, dynamic>>[],
     },
-    <String, dynamic>{
-      'id': 2,
-      'role': 'textfield',
-      'label': 'Password',
-      'rect': <int>[0, 50, 100, 90],
-    },
-    <String, dynamic>{
-      'id': 3,
-      'role': 'button',
-      'label': 'Sign in',
-      'rect': <int>[0, 100, 100, 140],
-    },
-  ],
-  'route_layers': <Map<String, dynamic>>[
-    <String, dynamic>{'node': 1, 'name': 'Login'},
-  ],
-  'errors': <Map<String, dynamic>>[],
+  },
   'stability': <String, dynamic>{'policy': 'action_relative', 'reason': 'idle'},
-  'extensions': <String, dynamic>{},
 };
 
 // ---------------------------------------------------------------------------
