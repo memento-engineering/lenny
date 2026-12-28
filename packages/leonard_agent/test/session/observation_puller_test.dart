@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:leonard_agent/leonard_agent.dart';
@@ -99,6 +100,67 @@ List<Map<String, dynamic>> _manyRecords() => <Map<String, dynamic>>[
       'rect': <int>[0, i, 100, i + 1],
     },
 ];
+
+/// Answers from a list of replies, in order, and records the arguments of each
+/// call. A reply is the `value` of an envelope, or an [Exception] to throw.
+class _ScriptedHost {
+  _ScriptedHost(List<Object> replies) : _replies = List<Object>.of(replies);
+
+  final List<Object> _replies;
+
+  /// The arguments of each call.
+  final List<Map<String, dynamic>> calls = <Map<String, dynamic>>[];
+
+  late final ObservationPuller puller = ObservationPuller(
+    VmServiceClient.forTest(
+      _FakeVmService((_, __, Map<String, dynamic>? args) async {
+        calls.add(<String, dynamic>{...?args});
+        final Object reply = _replies.removeAt(0);
+        if (reply is Exception) throw reply;
+        return _resp(<String, dynamic>{'type': 'Observation', 'value': reply});
+      }),
+      'iso-1',
+    ),
+  )..namespaces = <String>['core', 'router', 'dio'];
+
+  /// The `since` of each call, null for one that has no such member.
+  List<Object?> get sinces => <Object?>[
+    for (final Map<String, dynamic> call in calls)
+      call.containsKey('since') ? '${call['since']}' : null,
+  ];
+}
+
+/// A whole reply that names [revision]. [document] is that of [_bundle] when
+/// none is given.
+Map<String, dynamic> _whole(
+  String revision, {
+  Map<String, dynamic>? document,
+}) => <String, dynamic>{
+  ..._bundle(),
+  'revision': revision,
+  'document': ?document,
+};
+
+/// A reply that holds [changes] from [base] to [revision].
+Map<String, dynamic> _changes(
+  String revision, {
+  required String base,
+  Object? changes = const <Object>[],
+}) => <String, dynamic>{
+  'revision': revision,
+  'base': base,
+  'changes': changes,
+  'stability': _bundle()['stability'],
+};
+
+/// The change of the router of [_bundle] to [path].
+List<Map<String, dynamic>> _goTo(String path) => <Map<String, dynamic>>[
+  <String, dynamic>{'op': 'replace', 'path': '/router/path', 'value': path},
+];
+
+/// The path [observation] shows for the router.
+Object? _pathOf(Observation observation) =>
+    observation.extensions['router']?.data['path'];
 
 void main() {
   group('ObservationPuller.pull', () {
@@ -511,6 +573,518 @@ void main() {
       expect(raw, reply());
       expect(jsonEncode(raw), isNot(contains('_truncated')));
       expect(fake.lastArgs, <String, dynamic>{'policy': 'action-relative'});
+    });
+  });
+
+  group('ObservationPuller revisions', () {
+    test('names the revision of the last reply in since', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        _changes('r-2', base: 'r-1', changes: _goTo('/a')),
+        _changes('r-3', base: 'r-2', changes: _goTo('/b')),
+      ]);
+
+      expect(_pathOf(await host.puller.pull()), '/home');
+      expect(_pathOf(await host.puller.pull()), '/a');
+      expect(_pathOf(await host.puller.pull()), '/b');
+
+      expect(host.calls, <Map<String, dynamic>>[
+        <String, dynamic>{'policy': 'action-relative'},
+        <String, dynamic>{'policy': 'action-relative', 'since': 'r-1'},
+        <String, dynamic>{'policy': 'action-relative', 'since': 'r-2'},
+      ]);
+    });
+
+    test('types changes as the whole reply of the same screen', () async {
+      Map<String, dynamic> record(int id, String label) => <String, dynamic>{
+        'id': id,
+        'role': 'text',
+        'label': label,
+        'rect': <int>[0, id, 10, id + 1],
+      };
+      final Map<String, dynamic> before = <String, dynamic>{
+        'core': <String, dynamic>{
+          'semantics': <Object>[
+            record(1, 'one'),
+            record(2, 'two'),
+            record(3, 'three'),
+          ],
+          'route_layers': <Object>[
+            <String, dynamic>{'node': 1, 'name': 'Home'},
+          ],
+          'errors': <Object>[],
+        },
+        'router': <String, dynamic>{
+          'path': '/home',
+          'stack': <Object>['/', '/home'],
+          'old': true,
+        },
+      };
+      final Map<String, dynamic> after = <String, dynamic>{
+        'core': <String, dynamic>{
+          'semantics': <Object>[
+            record(3, 'three'),
+            record(1, 'uno'),
+            record(4, 'four'),
+          ],
+          'route_layers': <Object>[
+            <String, dynamic>{'node': 1, 'name': 'Home'},
+          ],
+          'errors': <Object>[],
+        },
+        'router': <String, dynamic>{
+          'path': '/a',
+          'stack': <Object>['/', '/home', '/a'],
+          'was': true,
+        },
+        'dio': <String, dynamic>{
+          'requests': <Object>[
+            <String, dynamic>{'url': '/x'},
+          ],
+        },
+      };
+      final Map<String, dynamic> besides = <String, dynamic>{
+        'stability': <String, dynamic>{
+          'policy': 'action-relative',
+          'terminated_by': 'route_change',
+          'duration_ms': 77,
+          'settled': true,
+          'framework_busy': <String, dynamic>{'anyBusy': false},
+          'extensions_busy': <Object>[],
+        },
+        'screenshot_png_b64': 'c2Vjb25k',
+      };
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        <String, dynamic>{
+          ..._whole('r-1', document: before),
+          'screenshot_png_b64': 'Zmlyc3Q=',
+        },
+        <String, dynamic>{
+          ..._changes(
+            'r-2',
+            base: 'r-1',
+            changes: <Object>[
+              <String, dynamic>{
+                'op': 'replace',
+                'path': '/core/semantics/0/label',
+                'value': 'uno',
+              },
+              <String, dynamic>{'op': 'remove', 'path': '/core/semantics/1'},
+              <String, dynamic>{
+                'op': 'move',
+                'from': '/core/semantics/1',
+                'path': '/core/semantics/0',
+              },
+              <String, dynamic>{
+                'op': 'add',
+                'path': '/core/semantics/2',
+                'value': record(4, 'four'),
+              },
+              ..._goTo('/a'),
+              <String, dynamic>{
+                'op': 'add',
+                'path': '/router/stack/2',
+                'value': '/a',
+              },
+              <String, dynamic>{
+                'op': 'move',
+                'from': '/router/old',
+                'path': '/router/was',
+              },
+              <String, dynamic>{
+                'op': 'add',
+                'path': '/dio',
+                'value': after['dio'],
+              },
+            ],
+          ),
+          ...besides,
+        },
+        <String, dynamic>{..._changes('r-2', base: 'r-2'), ...besides},
+      ]);
+      final _ScriptedHost wholeHost = _ScriptedHost(<Object>[
+        <String, dynamic>{..._whole('r-2', document: after), ...besides},
+      ]);
+      final Observation whole = await wholeHost.puller.pull();
+
+      final Observation first = await host.puller.pull();
+      expect(first.stability.durationMs, 33);
+      expect(first.screenshot, 'Zmlyc3Q=');
+
+      final Observation patched = await host.puller.pull();
+      expect(patched, whole);
+      expect(jsonEncode(patched.toJson()), jsonEncode(whole.toJson()));
+      expect(patched.stability.durationMs, 77);
+      expect(patched.stability.terminatedBy, 'route_change');
+      expect(patched.screenshot, 'c2Vjb25k');
+
+      // Nothing changed, and the revision is that of the reply before.
+      final Observation same = await host.puller.pull();
+      expect(same, whole);
+      expect(jsonEncode(same.toJson()), jsonEncode(whole.toJson()));
+      expect(host.sinces, <Object?>[null, 'r-1', 'r-2']);
+    });
+
+    test('names the same revision after a call that threw', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        Exception('the reply was lost'),
+        _changes('r-3', base: 'r-1', changes: _goTo('/a')),
+      ]);
+
+      await host.puller.pull();
+      await expectLater(host.puller.pull(), throwsException);
+      expect(_pathOf(await host.puller.pull()), '/a');
+
+      expect(host.sinces, <Object?>[null, 'r-1', 'r-1']);
+    });
+
+    /// Pulls once, then again with [unusable] as the reply, and expects one
+    /// more call for the whole.
+    Future<void> expectAsksOnceMore(Map<String, dynamic> unusable) async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        unusable,
+        _whole(
+          'r-9',
+          document: <String, dynamic>{
+            'router': <String, dynamic>{'path': '/whole'},
+          },
+        ),
+        _changes('r-10', base: 'r-9', changes: _goTo('/next')),
+      ]);
+
+      await host.puller.pull(policy: StabilityPolicy.quietFrame);
+      final Observation observation = await host.puller.pull(
+        policy: StabilityPolicy.quietFrame,
+      );
+
+      expect(_pathOf(observation), '/whole', reason: '$unusable');
+      expect(observation.core.nodes, isEmpty);
+      expect(host.calls, <Map<String, dynamic>>[
+        <String, dynamic>{'policy': 'quiet-frame'},
+        <String, dynamic>{'policy': 'quiet-frame', 'since': 'r-1'},
+        <String, dynamic>{'policy': 'quiet-frame'},
+      ], reason: '$unusable');
+
+      expect(_pathOf(await host.puller.pull()), '/next');
+      expect(host.sinces, <Object?>[null, 'r-1', null, 'r-9']);
+    }
+
+    test(
+      'asks once more with no since when the base is not what it sent',
+      () => expectAsksOnceMore(
+        _changes('r-3', base: 'r-2', changes: _goTo('/a')),
+      ),
+    );
+
+    test(
+      'asks once more with no since when the patch does not apply',
+      () async {
+        for (final Object? changes in <Object?>[
+          <Object>[
+            // Only the last of the two leads nowhere.
+            ..._goTo('/a'),
+            <String, dynamic>{'op': 'remove', 'path': '/absent'},
+          ],
+          <Object>[
+            <String, dynamic>{'op': 'replace', 'path': '', 'value': 1},
+          ],
+          <String, dynamic>{'op': 'remove', 'path': '/router'},
+          null,
+        ]) {
+          await expectAsksOnceMore(
+            _changes('r-2', base: 'r-1', changes: changes),
+          );
+        }
+      },
+    );
+
+    test('throws when the second reply cannot be used either', () async {
+      final Matcher throwsEnvelopeError = throwsA(
+        isA<ObservationEnvelopeError>()
+            .having(
+              (ObservationEnvelopeError e) => e.isolateId,
+              'isolateId',
+              'iso-1',
+            )
+            .having(
+              (ObservationEnvelopeError e) => e.topLevelKeys,
+              'topLevelKeys',
+              <String>['type', 'value'],
+            ),
+      );
+      final Map<String, dynamic> unusable = _changes('r-3', base: 'r-2');
+      for (final Map<String, dynamic> second in <Map<String, dynamic>>[
+        // Its base is the revision the puller held before it asked again.
+        _changes('r-3', base: 'r-1', changes: _goTo('/a')),
+        <String, dynamic>{'revision': 'r-3'},
+      ]) {
+        final _ScriptedHost host = _ScriptedHost(<Object>[
+          _whole('r-1'),
+          unusable,
+          second,
+          _whole('r-4'),
+        ]);
+        await host.puller.pull();
+        await expectLater(host.puller.pull(), throwsEnvelopeError);
+        expect(host.sinces, <Object?>[null, 'r-1', null]);
+
+        await host.puller.pull();
+        expect(host.sinces, <Object?>[null, 'r-1', null, null]);
+      }
+
+      // A puller that named nothing has nothing to apply changes to.
+      final _ScriptedHost recovering = _ScriptedHost(<Object>[
+        unusable,
+        _whole('r-1'),
+      ]);
+      expect(_pathOf(await recovering.puller.pull()), '/home');
+      expect(recovering.sinces, <Object?>[null, null]);
+
+      final _ScriptedHost broken = _ScriptedHost(<Object>[unusable, unusable]);
+      await expectLater(broken.puller.pull(), throwsEnvelopeError);
+      expect(broken.sinces, <Object?>[null, null]);
+    });
+
+    test('pullRaw sends no since and leaves what pull holds', () async {
+      final Map<String, dynamic> probed = _whole(
+        'r-2',
+        document: <String, dynamic>{'tmux': <String, dynamic>{}},
+      );
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        probed,
+        _changes('r-3', base: 'r-1', changes: _goTo('/a')),
+      ]);
+
+      await host.puller.pull();
+      final Map<String, dynamic> raw = await host.puller.pullRaw(
+        policy: StabilityPolicy.quietFrame,
+      );
+      final Observation observation = await host.puller.pull();
+
+      expect(raw, <String, dynamic>{'type': 'Observation', 'value': probed});
+      expect(host.calls[1], <String, dynamic>{'policy': 'quiet-frame'});
+      expect(host.sinces, <Object?>[null, null, 'r-1']);
+      expect(_pathOf(observation), '/a');
+      expect(observation.core.nodes.keys, <int>[1]);
+    });
+
+    test('holds a document over the budget whole and types it cut', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        <String, dynamic>{
+          ..._wholeBundle(
+            semantics: _manyRecords(),
+            extensions: <String, dynamic>{},
+          ),
+          'revision': 'r-1',
+        },
+        _changes(
+          'r-2',
+          base: 'r-1',
+          changes: <Object>[
+            <String, dynamic>{
+              'op': 'replace',
+              'path': '/core/semantics/398/label',
+              'value': 'changed',
+            },
+          ],
+        ),
+      ]);
+
+      final Observation cut = await host.puller.pull();
+      expect(cut.core.nodes, isNotEmpty);
+      expect(cut.core.nodes.keys, isNot(contains(398)));
+
+      final Observation whole = await host.puller.pull(
+        coreBudgetBytes: 1 << 20,
+      );
+      expect(whole.core.nodes, hasLength(400));
+      expect(whole.core.nodes[398]!.label, 'changed');
+      // No third call, which would have hidden a patch that did not apply.
+      expect(host.sinces, <Object?>[null, 'r-1']);
+    });
+
+    test('applies changes to the document its own request named when pulls '
+        'overlap', () async {
+      final List<Object?> sinces = <Object?>[];
+      final List<Completer<Response>> replies = <Completer<Response>>[];
+      final ObservationPuller puller = ObservationPuller(
+        VmServiceClient.forTest(
+          _FakeVmService((_, __, Map<String, dynamic>? args) {
+            sinces.add(args!['since']);
+            replies.add(Completer<Response>());
+            return replies.last.future;
+          }),
+          'iso-1',
+        ),
+      );
+      void reply(int call, Map<String, dynamic> value) =>
+          replies[call].complete(_resp(<String, dynamic>{'value': value}));
+
+      final Future<Observation> first = puller.pull();
+      reply(0, _whole('r-1'));
+      await first;
+
+      final Future<Observation> earlier = puller.pull();
+      final Future<Observation> later = puller.pull();
+      expect(sinces, <Object?>[null, 'r-1', 'r-1']);
+
+      reply(
+        2,
+        _changes(
+          'r-3',
+          base: 'r-1',
+          changes: <Object>[
+            <String, dynamic>{'op': 'remove', 'path': '/router'},
+          ],
+        ),
+      );
+      expect((await later).extensions, isEmpty);
+
+      // Held is now a document with no router, where this would not apply.
+      reply(1, _changes('r-2', base: 'r-1', changes: _goTo('/a')));
+      expect(_pathOf(await earlier), '/a');
+      expect(replies, hasLength(3));
+
+      final Future<Observation> next = puller.pull();
+      expect(sinces.last, 'r-2');
+      reply(3, _changes('r-4', base: 'r-2'));
+      expect(_pathOf(await next), '/a');
+    });
+
+    test(
+      'leaves an earlier observation unchanged when changes arrive',
+      () async {
+        final _ScriptedHost host = _ScriptedHost(<Object>[
+          _whole(
+            'r-1',
+            document: <String, dynamic>{
+              'router': <String, dynamic>{
+                'path': '/home',
+                'stack': <Object>[
+                  <String, dynamic>{'name': '/'},
+                ],
+              },
+            },
+          ),
+          _changes(
+            'r-2',
+            base: 'r-1',
+            changes: <Object>[
+              <String, dynamic>{
+                'op': 'replace',
+                'path': '/router/stack/0/name',
+                'value': '/a',
+              },
+              <String, dynamic>{
+                'op': 'add',
+                'path': '/router/stack/-',
+                'value': <String, dynamic>{'name': '/b'},
+              },
+            ],
+          ),
+        ]);
+
+        final Observation first = await host.puller.pull();
+        final String before = jsonEncode(first.toJson());
+        final Observation second = await host.puller.pull();
+
+        expect(second.extensions['router']!.data['stack'], <Object>[
+          <String, dynamic>{'name': '/a'},
+          <String, dynamic>{'name': '/b'},
+        ]);
+        expect(jsonEncode(first.toJson()), before);
+      },
+    );
+
+    test('holds a document that no caller can change through an '
+        'observation', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole(
+          'r-1',
+          document: <String, dynamic>{
+            'router': <String, dynamic>{
+              'path': '/home',
+              'stack': <Object>[
+                <String, dynamic>{'name': '/'},
+              ],
+            },
+          },
+        ),
+        _changes('r-2', base: 'r-1', changes: _goTo('/a')),
+        _changes('r-3', base: 'r-2', changes: _goTo('/b')),
+      ]);
+
+      // The first observation comes from a whole reply, the second from
+      // changes. An edit of either stays in that one observation.
+      for (final String path in <String>['/home', '/a', '/b']) {
+        final Observation observation = await host.puller.pull();
+        final List<dynamic> stack =
+            observation.extensions['router']!.data['stack'] as List<dynamic>;
+        expect(_pathOf(observation), path);
+        expect(stack, <Object>[
+          <String, dynamic>{'name': '/'},
+        ], reason: path);
+
+        (stack.single as Map<String, dynamic>)['name'] = 'edited';
+        stack.add('edited');
+      }
+      expect(host.sinces, <Object?>[null, 'r-1', 'r-2']);
+    });
+
+    test('throws at once for a reply with neither member and keeps what it '
+        'holds', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        <String, dynamic>{'revision': 'r-2'},
+        _changes('r-3', base: 'r-1', changes: _goTo('/a')),
+      ]);
+
+      await host.puller.pull();
+      await expectLater(
+        host.puller.pull(),
+        throwsA(isA<ObservationEnvelopeError>()),
+      );
+      expect(host.sinces, <Object?>[null, 'r-1']);
+
+      expect(_pathOf(await host.puller.pull()), '/a');
+      expect(host.sinces, <Object?>[null, 'r-1', 'r-1']);
+    });
+
+    test('holds nothing after the second call of a pull threw', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        _changes('r-3', base: 'r-2'),
+        Exception('the reply was lost'),
+        _whole('r-4'),
+      ]);
+
+      await host.puller.pull();
+      await expectLater(host.puller.pull(), throwsException);
+      expect(host.sinces, <Object?>[null, 'r-1', null]);
+
+      expect(_pathOf(await host.puller.pull()), '/home');
+      expect(host.sinces, <Object?>[null, 'r-1', null, null]);
+    });
+
+    test('sends no since after a reply that names no revision', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _bundle(),
+        _whole('r-1'),
+        _bundle(),
+        <String, dynamic>{..._bundle(), 'revision': 7},
+        _bundle(),
+      ]);
+
+      for (int i = 0; i < 5; i++) {
+        expect(_pathOf(await host.puller.pull()), '/home');
+      }
+
+      // The third call names the one revision that was held. The reply to it
+      // names none, and the older one is not kept.
+      expect(host.sinces, <Object?>[null, null, 'r-1', null, null]);
     });
   });
 }

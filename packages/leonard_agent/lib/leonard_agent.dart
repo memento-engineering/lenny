@@ -55,6 +55,7 @@ export 'src/observation/diff_models.dart'
         ExtensionDiffRemoved,
         ExtensionDiffStructured,
         RouteLayerChange;
+export 'src/observation/json_patch.dart' show JsonPatchError, applyJsonPatch;
 export 'src/observation/observation_differ.dart' show ObservationDiffer;
 export 'src/multi_host/multi_host_session.dart'
     show HostAttachment, MultiHostSession;

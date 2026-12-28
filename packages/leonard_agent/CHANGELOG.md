@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The agent names the revision it holds when it asks for an observation, and
+  applies the changes a host answers with. The prompt and the trajectory are as
+  before. When it cannot use the changes it asks once more for the whole
+  observation, and a second reply it cannot use throws
+  `ObservationEnvelopeError`. New are `applyJsonPatch`, which applies the `add`,
+  `remove`, `replace` and `move` of a JSON Patch (RFC 6902) to a copy of a
+  document, and the `JsonPatchError` it throws.
 - **Breaking:** a failed extension is shown in place and never disabled.
   An `error` in an extension's fragment is data like any other: it reaches the
   prompt and the trajectory, and the extension keeps its tools in every turn.

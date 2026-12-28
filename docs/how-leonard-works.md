@@ -252,8 +252,12 @@ stand beside `changes` and are never in it.
 The host holds eight revisions. It drops the one that went unused for longest,
 and it answers a revision it does not hold, such as one from before a restart,
 with the whole document. It knows no reader: each says itself what it holds, so
-a reader that lost a reply asks again from the revision it has. The agent asks
-for whole replies today.
+a reader that lost a reply asks again from the revision it has.
+
+The agent names the revision it holds, one for each host. It applies the
+changes to the document it holds, and only then cuts what it hands on to its
+byte budget, so the model reads the same as from a whole reply. When it cannot
+use the changes, it asks once more for the whole document.
 
 A reader that follows a running app can send the policy `none`, which answers
 without waiting for the app to settle. `settled` then says whether the app was
