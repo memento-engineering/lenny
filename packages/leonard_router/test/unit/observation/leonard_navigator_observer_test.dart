@@ -117,6 +117,46 @@ void main() {
     expect(() => stack.add(stack.first), throwsUnsupportedError);
   });
 
+  test('each notification sets a new unmodifiable list of routes', () {
+    final LeonardNavigatorObserver observer = LeonardNavigatorObserver();
+    final _TestRoute a = _TestRoute('/a');
+    final _TestRoute b = _TestRoute('/b');
+    final _TestRoute c = _TestRoute('/c');
+    final List<List<Route<dynamic>>> heard = <List<Route<dynamic>>>[];
+    addTearDown(observer.routes.addListener(heard.add, fireImmediately: false));
+
+    void expectNotified(
+      String notification,
+      void Function() notify,
+      List<Route<dynamic>> expected,
+    ) {
+      final List<Route<dynamic>> before = observer.routes.current;
+      final List<Route<dynamic>> copyOfBefore = before.toList();
+      final int calls = heard.length;
+
+      notify();
+
+      final List<Route<dynamic>> now = observer.routes.current;
+      expect(heard, hasLength(calls + 1), reason: notification);
+      expect(heard.last, same(now), reason: notification);
+      expect(now, isNot(same(before)), reason: notification);
+      expect(now, expected, reason: notification);
+      expect(before, copyOfBefore, reason: notification);
+      expect(() => now.add(c), throwsUnsupportedError, reason: notification);
+    }
+
+    expectNotified('didPush', () => observer.didPush(a, null), [a]);
+    expectNotified(
+      'didReplace',
+      () => observer.didReplace(newRoute: b, oldRoute: a),
+      [b],
+    );
+    expectNotified('didPush on top', () => observer.didPush(a, b), [b, a]);
+    expectNotified('didRemove', () => observer.didRemove(b, null), [a]);
+    expectNotified('didPop', () => observer.didPop(a, null), []);
+    expectNotified('didPop, never seen', () => observer.didPop(c, null), []);
+  });
+
   test('label is null when the app gives none', () {
     expect(LeonardNavigatorObserver().label, isNull);
   });

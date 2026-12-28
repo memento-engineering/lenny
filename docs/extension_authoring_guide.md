@@ -338,7 +338,8 @@ Each of them builds `const Fragment()` while it has nothing to show.
 only a request in flight watches `ObservationTime`. The elapsed time it shows is
 worked out from the clock that stamped the start of the request.
 `leonard_riverpod` watches the notifier its observer writes, and the others watch
-`ObservationTime`.
+`ObservationTime` for state that nothing announces. `leonard_router` watches it only
+while its observers do not cover what it shows.
 
 ## Anti-patterns
 

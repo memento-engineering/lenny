@@ -90,6 +90,11 @@ object with no `toJson()`, a map with a key that is not a string, a number that 
 whose own code throws while it is read. Only that value is replaced; what stands around it is still
 shown.
 
-The extension calls `toJson()` at each observation, and again when `router.navigate` reports the
-route, so keep it quick and free of side effects. An object that a `toJson()` returns is not asked for its own, and at most 16
-`toJson()` calls stand inside one another.
+The extension calls `toJson()` when the router's fragment is built, and again when `router.navigate`
+reports the route, so keep it quick and free of side effects. An object that a `toJson()` returns is
+not asked for its own, and at most 16 `toJson()` calls stand inside one another.
+
+The fragment is built at a route change when an observer is on the navigator behind `navigatorKey`,
+no router delegate is set, and neither the current route nor an observed one is page-based. It is
+built at each observation otherwise. In the first case an arguments object whose data changes in
+place is shown as it was at the last route change.
