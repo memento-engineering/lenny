@@ -18,7 +18,8 @@ register:
   updates:
     - "adr-0001-declarative-perception-framework"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - "the-router-reads-the-route-when-its-observers-report-a-change"
   bead: "lenny-fokh1"
   legacy-id: null
 ---
