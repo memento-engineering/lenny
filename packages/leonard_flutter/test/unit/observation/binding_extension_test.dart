@@ -484,12 +484,12 @@ void main() {
       expect(children, hasLength(4));
       expect(
         _propertyNames(children[0]),
-        containsAll(<String>[
-          'semantics',
-          'route_layers',
-          'errors',
-          'stability',
-        ]),
+        containsAll(<String>['route_layers', 'errors', 'stability']),
+      );
+      // The semantics.
+      expect(
+        children[0].children.map((genesis.TreeNode n) => n.componentType),
+        <String>['Sequence'],
       );
       expect(_propertyNames(children[0]), isNot(contains('routes')));
       expect(_propertyNames(children[1]), contains('extensionA'));
@@ -509,8 +509,9 @@ void main() {
         (out['diagnostics_tree']! as Map).cast<String, Object?>(),
       );
       final List<String> ids = _nodeIds(snap.root);
-      // The root, core and the three extensions that report.
-      expect(ids, hasLength(5));
+      // The root, the three extensions that report, each one node, and core
+      // with all it holds.
+      expect(ids, hasLength(4 + _nodeIds(snap.root.children.first).length));
       expect(ids.toSet(), hasLength(ids.length));
     });
 
@@ -551,7 +552,7 @@ void main() {
           // Core-first survives truncation.
           expect(
             _propertyNames(snap.root.children.first),
-            containsAll(<String>['semantics', 'stability']),
+            containsAll(<String>['route_layers', 'stability']),
           );
         }
       } finally {

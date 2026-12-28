@@ -58,10 +58,82 @@ class _CoreFragment extends StatelessComponent {
     return Node(
       'core',
       children: <Component>[
-        JsonData('semantics', snapshot.nodes),
+        Sequence(
+          'semantics',
+          children: <Component>[
+            Each<_SemanticsRecord>(
+              <_SemanticsRecord>[
+                for (final Map<String, Object> members in snapshot.nodes)
+                  _SemanticsRecord(members),
+              ],
+              keyOf: (_SemanticsRecord record) => record.id,
+              builder: _recordNode,
+            ),
+          ],
+        ),
         JsonData('route_layers', snapshot.routeLayers),
         JsonData('errors', readErrors()),
       ],
     );
   }
 }
+
+/// One semantics record, compared by its content.
+///
+/// Each capture makes new maps, and two maps are never `==`. This wrapper is
+/// equal to another when their members are, so that [Each] keeps the component
+/// of a record that did not change.
+final class _SemanticsRecord {
+  const _SemanticsRecord(this.members);
+
+  /// The record as the capture wrote it.
+  final Map<String, Object> members;
+
+  /// The id the record keeps from one capture to the next.
+  Object get id => members['id']!;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SemanticsRecord && _sameContent(members, other.members);
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// Whether [a] and [b] are equal, with lists and maps compared by what they
+/// hold, at every depth.
+bool _sameContent(Object? a, Object? b) {
+  if (a is List<Object?> && b is List<Object?>) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_sameContent(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
+    if (a.length != b.length) return false;
+    for (final MapEntry<Object?, Object?>(:Object? key, :Object? value)
+        in a.entries) {
+      if (!b.containsKey(key) || !_sameContent(value, b[key])) return false;
+    }
+    return true;
+  }
+  return a == b;
+}
+
+/// Shows the members of [record] in the order of its own map.
+///
+/// Each member has a key, because members come and go: matched by position, one
+/// would turn into another.
+Component _recordNode(_SemanticsRecord record, Key key) => Node(
+  'node',
+  key: key,
+  children: <Component>[
+    for (final MapEntry<String, Object>(key: String name, :Object value)
+        in record.members.entries)
+      if (value is List<Object?> || value is Map<Object?, Object?>)
+        JsonData(name, value, key: ValueKey<String>(name))
+      else
+        Field(name, value, key: ValueKey<String>(name)),
+  ],
+);
