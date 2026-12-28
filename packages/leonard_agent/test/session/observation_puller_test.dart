@@ -42,26 +42,28 @@ Response _resp(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic> _bundle() => <String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'id': 1,
-      'role': 'button',
-      'rect': <int>[0, 0, 10, 10],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'role': 'button',
+          'rect': <int>[0, 0, 10, 10],
+        },
+      ],
+      'route_layers': <Object>[
+        <String, dynamic>{'node': 1, 'name': 'Home'},
+      ],
+      'errors': const <Object>[],
     },
-  ],
-  'route_layers': <Object>[
-    <String, dynamic>{'node': 1, 'name': 'Home'},
-  ],
-  'errors': const <Object>[],
+    'router': <String, dynamic>{'path': '/home'},
+  },
   'stability': <String, dynamic>{
     'policy': 'action_relative',
     'terminated_by': 'idle',
     'duration_ms': 33,
     'framework_busy': <String, dynamic>{'anyBusy': false},
     'extensions_busy': const <Object>[],
-  },
-  'extensions': <String, dynamic>{
-    'router': <String, dynamic>{'path': '/home'},
   },
 };
 
@@ -77,9 +79,14 @@ Map<String, dynamic> _wholeBundle({
   List<Map<String, dynamic>> layers = const <Map<String, dynamic>>[],
 }) => <String, dynamic>{
   ..._bundle(),
-  'semantics': semantics,
-  'route_layers': layers,
-  'extensions': extensions,
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': semantics,
+      'route_layers': layers,
+      'errors': const <Object>[],
+    },
+    ...extensions,
+  },
 };
 
 /// 400 records of about 160 bytes each, about twice the core budget.
@@ -189,7 +196,7 @@ void main() {
         (_, __, ___) async => _resp(<String, dynamic>{
           'type': 'Observation',
           'value': <String, dynamic>{
-            'extensions': <String, dynamic>{
+            'document': <String, dynamic>{
               'tmux': <String, dynamic>{'pane': 'main'},
             },
           },
@@ -257,7 +264,7 @@ void main() {
       expect(obs.extensions['small']!.data, small);
     });
 
-    test('types a reply with no semantics list whole', () async {
+    test('types a reply with no core whole', () async {
       final Map<String, dynamic> fragment = <String, dynamic>{
         'pane': 'x' * 200000,
       };
@@ -265,7 +272,7 @@ void main() {
         (_, __, ___) async => _resp(<String, dynamic>{
           'type': 'Observation',
           'value': <String, dynamic>{
-            'extensions': <String, dynamic>{'tmux': fragment},
+            'document': <String, dynamic>{'tmux': fragment},
           },
         }),
       );
@@ -309,22 +316,176 @@ void main() {
       );
     });
 
-    test('rejects value carrying neither supported host shape', () async {
-      final _FakeVmService fake = _FakeVmService(
-        (_, __, ___) async => _resp(<String, dynamic>{
-          'type': 'Observation',
-          'value': <String, dynamic>{'routes': <String>[]},
-        }),
-      );
-      final ObservationPuller puller = ObservationPuller(
-        VmServiceClient.forTest(fake, 'panel-isolate'),
-      );
+    test('a reply with no document map is refused', () async {
+      for (final Map<String, dynamic> value in <Map<String, dynamic>>[
+        // The form of protocol version 2.
+        <String, dynamic>{
+          'semantics': <Object>[],
+          'route_layers': <Object>[],
+          'errors': <Object>[],
+          'extensions': <String, dynamic>{
+            'router': <String, dynamic>{'path': '/home'},
+          },
+        },
+        <String, dynamic>{},
+        <String, dynamic>{'document': <Object>[]},
+      ]) {
+        final _FakeVmService fake = _FakeVmService(
+          (_, __, ___) async =>
+              _resp(<String, dynamic>{'type': 'Observation', 'value': value}),
+        );
+        final ObservationPuller puller = ObservationPuller(
+          VmServiceClient.forTest(fake, 'panel-isolate'),
+        );
 
-      await expectLater(
-        puller.pull(),
-        throwsA(isA<ObservationEnvelopeError>()),
-      );
+        await expectLater(
+          puller.pull(),
+          throwsA(
+            isA<ObservationEnvelopeError>().having(
+              (ObservationEnvelopeError error) => error.toString(),
+              'text',
+              contains('document'),
+            ),
+          ),
+          reason: 'value: $value',
+        );
+      }
     });
+
+    test(
+      'a reply filed by namespace types to what the flat reply gave',
+      () async {
+        final _FakeVmService fake = _FakeVmService(
+          (_, __, ___) async => _resp(<String, dynamic>{
+            'type': 'Observation',
+            'value': <String, dynamic>{
+              'document': <String, dynamic>{
+                'core': <String, dynamic>{
+                  'semantics': <Object>[
+                    <String, dynamic>{
+                      'id': 1,
+                      'role': 'button',
+                      'label': 'OK',
+                      'actions': <String>['tap'],
+                      'rect': <int>[0, 0, 100, 50],
+                    },
+                    <String, dynamic>{
+                      'id': 2,
+                      'role': 'textfield',
+                      'label': 'Email',
+                      'identifier': 'email',
+                      'value': 'a@b.c',
+                      'state': <String>['focused'],
+                      'rect': <int>[0, 60, 100, 80],
+                    },
+                  ],
+                  'route_layers': <Object>[
+                    <String, dynamic>{'node': 1, 'name': 'Home'},
+                  ],
+                  'errors': <Object>[
+                    <String, dynamic>{
+                      'seq': 7,
+                      'message': 'boom',
+                      'frames': <String>['#0  main'],
+                      'wallClockOffsetMs': 123,
+                    },
+                  ],
+                },
+                'router': <String, dynamic>{'path': '/home'},
+                'big': <String, dynamic>{'v': 'x' * 2000},
+              },
+              'stability': <String, dynamic>{
+                'policy': 'action-relative',
+                'terminated_by': 'route_change',
+                'duration_ms': 42,
+                'settled': true,
+                'framework_busy': <String, dynamic>{'anyBusy': false},
+                'extensions_busy': <Object>[
+                  <String, dynamic>{
+                    'namespace': 'big',
+                    'reason': 'loading',
+                    'est_ms': 5,
+                  },
+                ],
+              },
+              'screenshot_png_b64': 'iVBORw0KGgo=',
+            },
+          }),
+        );
+        final ObservationPuller puller = ObservationPuller(
+          VmServiceClient.forTest(fake, 'iso-1'),
+        )..namespaces = <String>['core', 'router', 'big'];
+
+        final Observation obs = await puller.pull();
+
+        // What the puller gave for the same screen in the flat reply of
+        // protocol version 2, recorded before that form was dropped.
+        expect(obs.toJson(), <String, dynamic>{
+          'core': <String, dynamic>{
+            'routeLayers': <Object>[
+              <String, dynamic>{'node': 1, 'name': 'Home'},
+            ],
+            'nodes': <String, dynamic>{
+              '1': <String, dynamic>{
+                'id': 1,
+                'role': 'button',
+                'label': 'OK',
+                'actions': <String>['tap'],
+                'rect': <int>[0, 0, 100, 50],
+              },
+              '2': <String, dynamic>{
+                'id': 2,
+                'role': 'textfield',
+                'label': 'Email',
+                'identifier': 'email',
+                'value': 'a@b.c',
+                'state': <String>['focused'],
+                'rect': <int>[0, 60, 100, 80],
+              },
+            },
+            'errors': <Object>[
+              <String, dynamic>{
+                'seq': 7,
+                'message': 'boom',
+                'frames': <String>['#0  main'],
+                'wallClockOffsetMs': 123,
+              },
+            ],
+          },
+          'extensions': <String, dynamic>{
+            'big': <String, dynamic>{
+              'namespace': 'big',
+              'data': <String, dynamic>{
+                '_truncated': true,
+                'budgetBytes': 682,
+                'originalBytes': 2008,
+              },
+              'delta_friendly': false,
+            },
+            'router': <String, dynamic>{
+              'namespace': 'router',
+              'data': <String, dynamic>{'path': '/home'},
+              'delta_friendly': false,
+            },
+          },
+          'stability': <String, dynamic>{
+            'policy': 'action-relative',
+            'terminated_by': 'route_change',
+            'duration_ms': 42,
+            'settled': true,
+            'framework_busy': <String, dynamic>{'anyBusy': false},
+            'extensions_busy': <Object>[
+              <String, dynamic>{
+                'namespace': 'big',
+                'reason': 'loading',
+                'est_ms': 5,
+              },
+            ],
+          },
+          'screenshot_png_b64': 'iVBORw0KGgo=',
+        });
+      },
+    );
   });
 
   group('ObservationPuller.pullRaw', () {

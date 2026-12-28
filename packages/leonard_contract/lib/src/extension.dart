@@ -36,7 +36,7 @@ abstract class LeonardTool {
 /// Exploration session. Extensions that also observe app state mix in
 /// [PerceptionExtension] and hand the host one component
 /// (`buildPerception()`); the host keeps it mounted and reads it into the
-/// `extensions.<namespace>` fragment at each observation. Implementations are
+/// `document.<namespace>` fragment at each observation. Implementations are
 /// registered with the host and dispatched by the [ExtensionRegistry] in
 /// registration order.
 ///

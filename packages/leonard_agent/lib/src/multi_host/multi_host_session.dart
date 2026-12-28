@@ -9,8 +9,8 @@
 /// 1. attaches one [VmServiceClient] per endpoint (the I/O-only connector owns
 ///    each; [fromVmServices] borrows each),
 /// 2. merges every host's handshake into one [HandshakeResult] (namespace
-///    union, capability union de-duped first-seen, primary contract
-///    version) and a namespace→channel routing table,
+///    union, capability union de-duped first-seen, and the one protocol
+///    version every host speaks) and a namespace→channel routing table,
 /// 3. merges every host's observation into one [Observation]
 ///    (`mergeObservations`), and
 /// 4. routes each `<namespace>.<tool>` action to the owning channel.
@@ -25,6 +25,7 @@ import 'dart:collection';
 import 'package:meta/meta.dart';
 import 'package:vm_service/vm_service.dart' show VmService;
 
+import '../errors.dart';
 import '../loop_driver/loop_driver.dart';
 import '../loop_driver/loop_host.dart';
 import '../loop_driver/session_surface.dart';
@@ -190,7 +191,9 @@ class MultiHostSession implements SessionSurface {
   /// Perform the per-channel handshake, run the namespace-collision check,
   /// build the merged [HandshakeResult] + namespace→channel routing table,
   /// and emit [SessionStarted]. Throws [StateError] if called twice;
-  /// throws [MultiHostNamespaceCollision] if two hosts claim a namespace.
+  /// throws [ProtocolVersionError], naming the host's label, if a host speaks
+  /// another version of the protocol; throws [MultiHostNamespaceCollision] if
+  /// two hosts claim a namespace.
   Future<void> start(String goal, LeonardConfig config) async {
     if (_started) {
       throw StateError('Session already started');
@@ -203,14 +206,7 @@ class MultiHostSession implements SessionSurface {
     _route.clear();
     // Per-channel handshake, concurrently (one per VM-service endpoint).
     await Future.wait(<Future<void>>[
-      for (final _HostChannel ch in _channels)
-        ch.client.handshake().then((HandshakeResult r) {
-          ch.handshake = r;
-          // Each host's reply is cut with that host's own namespaces.
-          ch.puller.namespaces = <String>[
-            for (final ExtensionManifestEntry e in r.extensions) e.namespace,
-          ];
-        }),
+      for (final _HostChannel ch in _channels) _handshakeWith(ch),
     ]);
 
     // Collision check over MANIFEST namespaces (handshake.extensions[].
@@ -233,6 +229,22 @@ class MultiHostSession implements SessionSurface {
     _merged = _mergeHandshakes(_channels);
     _started = true;
     _emit(SessionStarted(goal));
+  }
+
+  /// Handshakes with the host of [ch]. A refusal over the protocol version
+  /// names the host by its label.
+  static Future<void> _handshakeWith(_HostChannel ch) async {
+    final HandshakeResult r;
+    try {
+      r = await ch.client.handshake();
+    } on ProtocolVersionError catch (e, stackTrace) {
+      Error.throwWithStackTrace(e.withHost(ch.label), stackTrace);
+    }
+    ch.handshake = r;
+    // Each host's reply is cut with that host's own namespaces.
+    ch.puller.namespaces = <String>[
+      for (final ExtensionManifestEntry e in r.extensions) e.namespace,
+    ];
   }
 
   /// Pull a stable observation from EVERY channel under [policy]
@@ -424,8 +436,8 @@ class MultiHostSession implements SessionSurface {
   }
 
   /// Build the merged handshake: namespace union (attach order, then
-  /// handshake order), capability union de-duped FIRST-SEEN, contract
-  /// version from the PRIMARY (first) channel.
+  /// handshake order), capability union de-duped FIRST-SEEN. Every host
+  /// passed the version check, so the first channel's version is that of all.
   static HandshakeResult _mergeHandshakes(List<_HostChannel> channels) {
     final List<ExtensionManifestEntry> extensions = <ExtensionManifestEntry>[
       for (final _HostChannel ch in channels) ...ch.handshake!.extensions,

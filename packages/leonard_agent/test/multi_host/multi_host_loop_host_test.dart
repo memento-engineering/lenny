@@ -24,7 +24,7 @@ void main() {
           ext('core', <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'extensions': <String, dynamic>{
+          'document': <String, dynamic>{
             'router': <String, dynamic>{'route': '/home'},
           },
         },
@@ -34,7 +34,7 @@ void main() {
           ext('native', <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'extensions': <String, dynamic>{
+          'document': <String, dynamic>{
             'native': <String, dynamic>{
               'fields': <String>['Email'],
             },

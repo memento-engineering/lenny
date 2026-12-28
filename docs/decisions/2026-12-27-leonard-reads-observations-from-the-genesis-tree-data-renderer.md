@@ -22,6 +22,7 @@ register:
     - a-host-keeps-one-observation-tree-mounted
     - the-app-sends-an-observation-whole-and-the-agent-cuts-it
     - the-core-reports-route-layers-only
+    - a-reply-files-every-fragment-under-its-namespace
   bead: "lenny-yoh91"
   legacy-id: null
 ---

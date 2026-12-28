@@ -68,33 +68,33 @@ class ObservationPuller {
   });
 
   /// Issues a single `get_stable_observation` call and returns the typed
-  /// [Observation]. Accepts the Flutter binding's core envelope and the
-  /// pure-Dart host's tools-only envelope. The top-level `type` belongs to
-  /// the transport and is deliberately ignored because DWDS rewrites it.
+  /// [Observation]. The reply's `value` must hold a `document` map, with or
+  /// without a `core` in it; otherwise [ObservationEnvelopeError] is thrown.
+  /// The top-level `type` belongs to the transport and is deliberately ignored
+  /// because DWDS rewrites it.
   ///
   /// The app sends the observation whole. The agent cuts it here, before it is
-  /// typed: the core to [coreBudgetBytes], where null means 32,768 bytes, and
-  /// each extension to its share of the extension budget over [namespaces].
+  /// typed: `document.core` to [coreBudgetBytes], where null means 32,768
+  /// bytes, and every other fragment of the document to its share of the
+  /// extension budget over [namespaces].
   Future<Observation> pull({
     StabilityPolicy policy = StabilityPolicy.actionRelative,
     int? coreBudgetBytes,
   }) async {
     final Map<String, dynamic> resp = await pullRaw(policy: policy);
     final Object? value = resp['value'];
-    final Object? wrapped = value is Map
-        ? cutObservation(
-            value.cast<String, dynamic>(),
-            namespaces: namespaces,
-            coreBudgetBytes: coreBudgetBytes,
-          )
-        : value;
-    if (wrapped is! Map ||
-        (wrapped['semantics'] is! List && wrapped['extensions'] is! Map)) {
+    if (value is! Map || value['document'] is! Map) {
       throw ObservationEnvelopeError(
         isolateId: _client.isolateId,
         topLevelKeys: resp.keys,
       );
     }
-    return Observation.fromJson(wrapped.cast<String, dynamic>());
+    return Observation.fromWire(
+      cutObservation(
+        value.cast<String, dynamic>(),
+        namespaces: namespaces,
+        coreBudgetBytes: coreBudgetBytes,
+      ),
+    );
   }
 }

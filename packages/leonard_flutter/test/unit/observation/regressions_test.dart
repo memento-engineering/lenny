@@ -131,12 +131,12 @@ void main() {
         final Map<String, Object?> obs =
             (jsonDecode(body) as Map<String, Object?>)['value']!
                 as Map<String, Object?>;
-        final Map<String, Object?> extensions =
-            obs['extensions']! as Map<String, Object?>;
+        final Map<String, Object?> document =
+            obs['document']! as Map<String, Object?>;
         // The thrower extension produces no fragment (its document is the only
         // one it cost), but healthy extension's fragment is present and untouched.
-        expect(extensions.containsKey('thrower'), isFalse);
-        expect((extensions['healthy']! as Map<String, Object?>)['ok'], isTrue);
+        expect(document.containsKey('thrower'), isFalse);
+        expect((document['healthy']! as Map<String, Object?>)['ok'], isTrue);
       },
     );
 
@@ -150,10 +150,10 @@ void main() {
       final Map<String, Object?> obs =
           (jsonDecode(body) as Map<String, Object?>)['value']!
               as Map<String, Object?>;
-      final Map<String, Object?> extensions =
-          obs['extensions']! as Map<String, Object?>;
-      expect((extensions['healthy']! as Map<String, Object?>)['ok'], isTrue);
-      expect(extensions.containsKey('undecodable'), isFalse);
+      final Map<String, Object?> document =
+          obs['document']! as Map<String, Object?>;
+      expect((document['healthy']! as Map<String, Object?>)['ok'], isTrue);
+      expect(document.containsKey('undecodable'), isFalse);
     });
 
     test(
@@ -261,8 +261,11 @@ void main() {
             (jsonDecode(body) as Map<String, Object?>)['value']!
                 as Map<String, Object?>;
         expect(obs.containsKey('screenshot_png_b64'), screenshot);
+        final Map<String, Object?> core =
+            (obs['document']! as Map<String, Object?>)['core']!
+                as Map<String, Object?>;
         return <Object?>{
-          for (final Object? node in obs['semantics']! as List<Object?>)
+          for (final Object? node in core['semantics']! as List<Object?>)
             (node! as Map<String, Object?>)['label'],
         };
       }
@@ -308,7 +311,7 @@ void main() {
       final Map<String, Object?> obs =
           (jsonDecode(body) as Map<String, Object?>)['value']!
               as Map<String, Object?>;
-      final Object? big = (obs['extensions']! as Map<String, Object?>)['big'];
+      final Object? big = (obs['document']! as Map<String, Object?>)['big'];
       expect(utf8.encode(jsonEncode(big)).length, greaterThan(1024));
       // Nothing but the payload, so no mark of a cut either.
       expect(big, <String, Object?>{'payload': List<int>.filled(2000, 7)});
@@ -404,11 +407,11 @@ void main() {
       final Map<String, Object?> afterValue =
           after['value']! as Map<String, Object?>;
       // The hot path must NOT grow a diagnostics_tree entry — not at the
-      // top level and not inside any extension fragment.
+      // top level and not inside any fragment.
       expect(beforeValue.containsKey('diagnostics_tree'), isFalse);
       expect(afterValue.containsKey('diagnostics_tree'), isFalse);
       for (final Object? fragment
-          in (beforeValue['extensions']! as Map<String, Object?>).values) {
+          in (beforeValue['document']! as Map<String, Object?>).values) {
         expect(
           (fragment! as Map<String, Object?>).containsKey('diagnostics_tree'),
           isFalse,

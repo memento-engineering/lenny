@@ -18,9 +18,8 @@ abstract interface class ObservationRenderer {
 
 /// Renders [Observation] as compact JSON. Top-level keys are stable
 /// (`core`, `extensions`, `stability`) so a `jsonDecode` of the output
-/// is structurally identical to the wire format the binding produced
-/// (modulo screenshot, which the renderer omits — providers add the
-/// image as a separate content part).
+/// has the structure of [Observation.toJson] without the screenshot, which
+/// the renderer omits — providers add the image as a separate content part.
 class JsonObservationRenderer implements ObservationRenderer {
   const JsonObservationRenderer();
 

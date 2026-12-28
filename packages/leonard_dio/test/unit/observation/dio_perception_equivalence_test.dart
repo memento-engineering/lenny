@@ -75,7 +75,7 @@ Map<String, Object?> _goldenFragment() {
   ].map(File.new).firstWhere((File candidate) => candidate.existsSync());
   final Map<String, Object?> golden =
       jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
-  return (golden['extensions']! as Map<String, Object?>)['dio']!
+  return (golden['document']! as Map<String, Object?>)['dio']!
       as Map<String, Object?>;
 }
 
