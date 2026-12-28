@@ -63,14 +63,25 @@ File _goldenFile() {
   );
 }
 
-Map<String, Object?> _harvest(genesis.Component component) {
-  final PerceptionReader reader = PerceptionReader();
+/// Reads [component] once through an [ObservationTree], as a host does. Null when
+/// it shows nothing, and a failure of the test when anything was logged.
+Map<String, Object?>? _harvestOrNull(genesis.Component component) {
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{'router': () => component},
+    log: logged.add,
+  );
   try {
-    return reader.read(component);
+    final Map<String, Object?>? fragment = tree.read()['router'];
+    expect(logged, isEmpty);
+    return fragment;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
+
+Map<String, Object?> _harvest(genesis.Component component) =>
+    _harvestOrNull(component)!;
 
 Map<String, Object?> _harvestExtension(RouterExtension extension) =>
     _harvest(extension.buildPerception());
@@ -84,12 +95,6 @@ void main() {
     final k = GlobalKey<NavigatorState>();
     await t.pumpWidget(_app(k));
     final extension = RouterExtension(navigatorKey: k);
-
-    expect(
-      extension.isPerceptionIdle(),
-      isFalse,
-      reason: 'a mounted Navigator yields a route snapshot',
-    );
 
     final Map<String, Object?> perceptionFrag = _harvestExtension(extension);
     expect(perceptionFrag['current_route_name'], '/');
@@ -120,28 +125,21 @@ void main() {
         routerDelegate: _FakeDelegate('/checkout/payment'),
       );
 
-      expect(extension.isPerceptionIdle(), isFalse);
       final Map<String, Object?> perceptionFrag = _harvestExtension(extension);
       expect(perceptionFrag['current_route_name'], '/checkout/payment');
       expect(perceptionFrag['arguments'], isNull);
     },
   );
 
-  test(
-    'idle gate: isPerceptionIdle() is true when no surface yields a route',
-    () async {
-      final extension = RouterExtension(
-        navigatorKey: GlobalKey<NavigatorState>(),
-        routerDelegate: _FakeDelegate(null),
-      );
+  test('idle state: nothing is shown when no surface yields a route', () async {
+    final extension = RouterExtension(
+      navigatorKey: GlobalKey<NavigatorState>(),
+      routerDelegate: _FakeDelegate(null),
+    );
 
-      // isPerceptionIdle() reproduces the retired observe()==null suppression;
-      // the binding skips the router ns entirely. The shared snapshot reader is
-      // null too, so the idle gate and the anchor can never drift.
-      expect(extension.isPerceptionIdle(), isTrue);
-      expect(extension.readSnapshot(), isNull);
-    },
-  );
+    expect(_harvestOrNull(extension.buildPerception()), isNull);
+    expect(extension.readSnapshot(), isNull);
+  });
 
   test('golden byte-equivalence: perception fragment matches committed golden', () {
     // Canonical golden case: current_route_name "home", stack ["login","home"],

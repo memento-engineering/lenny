@@ -55,18 +55,12 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
   @override
   Future<void> dispose() async {}
 
-  /// Reproduces the retired `observe() == null` suppression: when the route
-  /// read yields no snapshot, the binding emits no `extensions.router`
-  /// fragment.
-  @override
-  bool isPerceptionIdle() => readSnapshot() == null;
-
-  /// Single source of truth for the route read shared by [isPerceptionIdle]
-  /// and the perception path's [RouteSnapshotAnchor]. Returns null when
-  /// neither the Navigator nor the RouterDelegate yields a current route — so
-  /// the idle gate and the anchor can never drift. The snapshot's stack is the
-  /// first of [navigatorObservers]' route names, and empty without one. Public
-  /// to the package so the anchor can read it.
+  /// Single source of truth for the route read shared by `router.navigate` and
+  /// the perception's [RouteSnapshotAnchor]. Returns null when neither the
+  /// Navigator nor the RouterDelegate yields a current route, and the
+  /// perception then shows nothing. The snapshot's stack is the first of
+  /// [navigatorObservers]' route names, and empty without one. Public to the
+  /// package so the anchor can read it.
   RouteSnapshot? readSnapshot() => _snapshot();
 
   RouteSnapshot? _snapshot() {
