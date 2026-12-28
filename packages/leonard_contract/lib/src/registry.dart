@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'extension.dart';
 import 'extension_context.dart';
+import 'perception_extension.dart';
 import 'strike_counter.dart';
 import 'types.dart';
 
@@ -123,8 +124,9 @@ class ExtensionRegistry {
           ),
       ]);
 
-  /// All registered extensions, in registration order. Read by the binding's
-  /// single observation loop, which gates on `is PerceptionExtension`.
+  /// All registered extensions, in registration order. A host reads them once,
+  /// when it mounts its observation tree, and takes the perception of each that
+  /// is a [PerceptionExtension].
   List<LeonardExtension> get extensions => List<LeonardExtension>.unmodifiable(
     <LeonardExtension>[for (final _Entry e in _entries) e.plugin],
   );

@@ -34,11 +34,11 @@ abstract class LeonardTool {
 ///
 /// A extension contributes tools and busy-state signals to a Flutter
 /// Exploration session. Extensions that also observe app state mix in
-/// [PerceptionExtension] and contribute their observation via the perception
-/// path (`buildPerception()`); the binding serializes that into the
-/// `extensions.<namespace>` fragment. Implementations are registered with the
-/// host binding and dispatched by the [ExtensionRegistry] in registration
-/// order.
+/// [PerceptionExtension] and hand the host one component
+/// (`buildPerception()`); the host keeps it mounted and reads it into the
+/// `extensions.<namespace>` fragment at each observation. Implementations are
+/// registered with the host and dispatched by the [ExtensionRegistry] in
+/// registration order.
 ///
 /// Versioning (PRD §7.7): adding tools, fragment fields, or busy
 /// heuristics is NOT breaking. Unknown fragment fields are passed

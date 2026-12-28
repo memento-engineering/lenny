@@ -13,16 +13,19 @@ void main() {
       const LegacyExtension legacy = LegacyExtension();
       final Component Function() canonicalBuild = canonical.buildPerception;
       final Seed Function() legacyBuild = legacy.buildPerception;
-      final PerceptionReader reader = PerceptionReader();
-
-      final Map<String, Object?> canonicalFragment = reader.read(
-        canonicalBuild(),
+      final ObservationTree tree = ObservationTree(
+        sources: <String, Component Function()>{
+          canonical.namespace: canonicalBuild,
+          legacy.namespace: legacyBuild,
+        },
+        log: printOnFailure,
       );
-      final Map<String, Object?> legacyFragment = reader.read(legacyBuild());
-      reader.dispose();
+      addTearDown(tree.dispose);
 
-      expect(legacyFragment, canonicalFragment);
-      expect(canonicalFragment, <String, Object?>{'value': 1});
+      expect(tree.read(), <String, Object?>{
+        'canonical': <String, Object?>{'value': 1},
+        'legacy': <String, Object?>{'value': 1},
+      });
     },
   );
 }
