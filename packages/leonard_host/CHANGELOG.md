@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A reply of get_stable_observation names its revision. A request may name the
+  revision its reader holds in `since`. The reply then has that revision as
+  `base` and `changes`, a JSON Patch from there, in place of `document`. The
+  host holds eight revisions, and answers one it does not hold with the whole
+  document.
 - **Breaking:** a failed extension is shown in place and never disabled.
   When the whole extension failed, its fragment is
   `{"error": {"message": …, "context": …}}`, and its component is mounted fresh
