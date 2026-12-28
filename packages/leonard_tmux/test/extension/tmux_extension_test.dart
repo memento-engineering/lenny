@@ -68,6 +68,28 @@ void main() {
     expect(panes['%0'], containsPair('recent_output', 'hello\nworld'));
   });
 
+  test('dispose drops a refresh in flight and can be called twice', () async {
+    var output = 'before\n';
+    final fake = _populatedFake();
+    final populated = fake.handler!;
+    fake.handler = (a) =>
+        a.contains('capture-pane') ? FakeTmuxExecutor.ok(output) : populated(a);
+    final ext = TmuxExtension(_client(fake));
+    final tree = _tree(ext);
+    await ext.initialize(ExtensionContext(namespace: 'tmux'));
+    final shown = tree.read();
+    final panes = shown['tmux']!['panes']! as Map<String, dynamic>;
+    expect(panes['%0'], containsPair('recent_output', 'before'));
+
+    output = 'after\n';
+    final refresh = ext.refreshNow();
+    await ext.dispose();
+    await refresh;
+    await ext.dispose();
+
+    expect(tree.read(), shown);
+  });
+
   test('send_keys tool dispatches a literal send to the client verb', () async {
     final fake = _populatedFake();
     final ext = TmuxExtension(_client(fake));
