@@ -23,11 +23,12 @@ class PolicyTick {
 
   /// Whether the app was quiet when the loop ended: the framework and every
   /// extension idle (for a settle or the quiet-frame policies, for the
-  /// required streak of frames). False when a budget ran out first, so the
-  /// observation may show a screen mid-animation.
+  /// required streak of frames). False when a budget ran out first, or when
+  /// [StabilityPolicy.none] found something busy, so the observation may show a
+  /// screen mid-animation.
   final bool settled;
 
-  /// Wall-clock duration the loop ran, in ms.
+  /// Wall-clock duration the loop ran, in ms. 0 under [StabilityPolicy.none].
   final int durationMs;
 
   /// Extensions still reporting busy at termination. Empty for `idle` and
@@ -106,7 +107,8 @@ class PolicyLoop {
   /// [PolicyTick]. The loop yields between iterations via [_waitForFrame]
   /// (defaults to `SchedulerBinding.instance.endOfFrame`) so it never
   /// busy-waits, racing each wait with the active budget so a stalled frame
-  /// stream still ends the loop on time.
+  /// stream still ends the loop on time. Under [StabilityPolicy.none] it polls
+  /// once and waits for no frame.
   Future<PolicyTick> run(ObservationRequest req) async {
     final Stopwatch sw = _stopwatchFactory();
     final int initSem = _semanticsHash();
@@ -128,6 +130,7 @@ class PolicyLoop {
     //   defensive guard equal to kMaxBudgetMs so a permanently-busy app
     //   does not hang the harness. Hitting that guard is treated as
     //   `budget` termination.
+    // - none: ends after the first poll.
     while (true) {
       final FrameworkBusySnapshot fw = _snapshot();
       final List<MapEntry<String, BusyState>> busy = await _pollBusyStates();
@@ -252,6 +255,14 @@ class PolicyLoop {
             );
           }
           break;
+
+        case StabilityPolicy.none:
+          return PolicyTick(
+            reason: TerminatedBy.none,
+            durationMs: 0,
+            extensionsBusy: pBusy,
+            settled: fwIdle && extensionsIdle,
+          );
       }
 
       await _waitForFrameOrDeadline(deadlineMs - ms);

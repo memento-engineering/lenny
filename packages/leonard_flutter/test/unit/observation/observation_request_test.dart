@@ -123,6 +123,54 @@ void main() {
     });
   });
 
+  group('since and policy none', () {
+    test('policy none parses by its wire name', () {
+      expect(
+        ObservationRequest.fromJson(<String, dynamic>{'policy': 'none'}).policy,
+        StabilityPolicy.none,
+      );
+      expect(
+        ObservationRequest.fromVmParams(<String, String>{
+          'policy': 'none',
+        }).policy,
+        StabilityPolicy.none,
+      );
+    });
+
+    test('since is read as it was sent', () {
+      for (final String since in <String>['k3f9-1', '12', 'true', '']) {
+        expect(
+          ObservationRequest.fromJson(<String, dynamic>{'since': since}).since,
+          since,
+        );
+        expect(
+          ObservationRequest.fromVmParams(<String, String>{
+            'since': since,
+          }).since,
+          since,
+        );
+      }
+      expect(ObservationRequest.fromJson(<String, dynamic>{}).since, isNull);
+      expect(ObservationRequest.fromVmParams(<String, String>{}).since, isNull);
+      expect(const ObservationRequest().since, isNull);
+    });
+
+    test('since that is no string is passed over', () {
+      for (final Object? since in <Object?>[
+        12,
+        true,
+        null,
+        <String>['k3f9-1'],
+      ]) {
+        final ObservationRequest r = ObservationRequest.fromJson(
+          <String, dynamic>{'since': since},
+        );
+        expect(r.since, isNull, reason: '$since');
+        expect(r.policy, StabilityPolicy.actionRelative, reason: '$since');
+      }
+    });
+  });
+
   group('VM-extension string params', () {
     test('decode the settle budget like its sibling budgets', () {
       final ObservationRequest r = ObservationRequest.fromVmParams(

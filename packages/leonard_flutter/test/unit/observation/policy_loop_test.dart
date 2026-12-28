@@ -722,4 +722,73 @@ void main() {
       expect(tick.durationMs, 32);
     });
   });
+
+  group('policy none', () {
+    // Runs the loop once and expects that it polled once and waited for
+    // nothing.
+    Future<PolicyTick> runOnce(
+      FrameworkBusySnapshot framework,
+      List<MapEntry<String, BusyState>> extensions,
+    ) async {
+      final _Script s = _Script(
+        frameworks: <FrameworkBusySnapshot>[framework],
+        busy: <List<MapEntry<String, BusyState>>>[extensions],
+        elapsedMs: <int>[50],
+      );
+      int timers = 0;
+      final PolicyLoop loop = PolicyLoop(
+        snapshot: s.snapshot,
+        pollBusyStates: s.pollBusy,
+        semanticsHash: s.semHash,
+        routeHash: s.routeHash,
+        waitForFrame: s.waitForFrame,
+        nowMs: s.now,
+        createTimer: (Duration _, void Function() callback) {
+          timers++;
+          return _ImmediateTimer(callback);
+        },
+      );
+      final PolicyTick tick = await loop.run(
+        const ObservationRequest(policy: StabilityPolicy.none),
+      );
+      expect(s.frameIndex, 1);
+      expect(s.busyIndex, 1);
+      expect(s.waitCalls, 0);
+      expect(timers, 0);
+      expect(tick.reason, TerminatedBy.none);
+      expect(tick.durationMs, 0);
+      return tick;
+    }
+
+    List<MapEntry<String, BusyState>> extensions({required bool busy}) =>
+        _busyExtensions(<({String ns, bool busy, String? reason, int? estMs})>[
+          (ns: 'p1', busy: false, reason: null, estMs: null),
+          (
+            ns: 'p2',
+            busy: busy,
+            reason: busy ? 'loading' : null,
+            estMs: busy ? 200 : null,
+          ),
+        ]);
+
+    test('ends after one poll when all is idle', () async {
+      final PolicyTick tick = await runOnce(_idleFw, extensions(busy: false));
+      expect(tick.settled, isTrue);
+      expect(tick.extensionsBusy, isEmpty);
+    });
+
+    test('ends after one poll when the framework is busy', () async {
+      final PolicyTick tick = await runOnce(_busyFw(), extensions(busy: false));
+      expect(tick.settled, isFalse);
+      expect(tick.extensionsBusy, isEmpty);
+    });
+
+    test('ends after one poll when an extension is busy', () async {
+      final PolicyTick tick = await runOnce(_idleFw, extensions(busy: true));
+      expect(tick.settled, isFalse);
+      expect(tick.extensionsBusy.single.namespace, 'p2');
+      expect(tick.extensionsBusy.single.reason, 'loading');
+      expect(tick.extensionsBusy.single.estMs, 200);
+    });
+  });
 }

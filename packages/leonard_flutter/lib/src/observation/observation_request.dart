@@ -14,7 +14,10 @@ import 'dart:developer' as developer;
 /// - [boundedStability]: terminate on quiet-frame condition OR
 ///   `boundedStabilityBudgetMs` elapsed. On budget the response is still
 ///   captured and tagged.
-enum StabilityPolicy { actionRelative, quietFrame, boundedStability }
+/// - [none]: poll the framework and the extensions once and terminate, busy or
+///   not. The loop waits for no frame. The waits inside the semantics capture
+///   and the screenshot capture stay, as under every policy.
+enum StabilityPolicy { actionRelative, quietFrame, boundedStability, none }
 
 /// Wire mapping for [StabilityPolicy].
 ///
@@ -25,6 +28,7 @@ const Map<StabilityPolicy, String> kStabilityPolicyWireNames =
       StabilityPolicy.actionRelative: 'action-relative',
       StabilityPolicy.quietFrame: 'quiet-frame',
       StabilityPolicy.boundedStability: 'bounded-stability',
+      StabilityPolicy.none: 'none',
     };
 
 /// Hard upper bound for any `*BudgetMs` request override (PRD §9.1).
@@ -58,6 +62,7 @@ class ObservationRequest {
     this.quietFrameN = kDefaultQuietFrameN,
     this.boundedStabilityBudgetMs = kDefaultBoundedStabilityBudgetMs,
     this.includeScreenshot = false,
+    this.since,
   });
 
   /// Selected policy. Defaults to [StabilityPolicy.actionRelative].
@@ -80,10 +85,17 @@ class ObservationRequest {
   /// When `true`, the response includes `screenshot_png_b64`.
   final bool includeScreenshot;
 
+  /// The revision the reader holds, or null when it names none. The response
+  /// has the changes since then when the app still holds that revision, and the
+  /// whole document otherwise.
+  final String? since;
+
   /// Decode the JSON shape supplied via the VM service extension.
   ///
   /// `policy` is parsed by wire token (`action-relative`, `quiet-frame`,
-  /// `bounded-stability`). Unknown tokens throw [FormatException].
+  /// `bounded-stability`, `none`). Unknown tokens throw [FormatException].
+  ///
+  /// `since` is taken as it was sent. A value that is no string reads as none.
   ///
   /// Any `*BudgetMs` strictly greater than [kMaxBudgetMs] is clamped to
   /// [kMaxBudgetMs] and a `developer.log` warning is emitted naming the
@@ -113,6 +125,7 @@ class ObservationRequest {
     final bool includeScreenshot = rawScreenshot is bool
         ? rawScreenshot
         : false;
+    final dynamic rawSince = j['since'];
 
     return ObservationRequest(
       policy: policy,
@@ -121,6 +134,7 @@ class ObservationRequest {
       quietFrameN: qn,
       boundedStabilityBudgetMs: bs,
       includeScreenshot: includeScreenshot,
+      since: rawSince is String ? rawSince : null,
     );
   }
 
