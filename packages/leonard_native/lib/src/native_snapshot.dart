@@ -139,6 +139,55 @@ class NativeNode {
     if (scroll != null) m['scroll'] = scroll;
     return m;
   }
+
+  /// Whether [other] is a node that writes the same record, with lists and maps
+  /// compared by their content.
+  ///
+  /// [xpath], [resourceId], [platformType], [depth] and [parentId] do not count,
+  /// because [toRecord] does not carry them. Code that needs one of them to be
+  /// the same compares it itself.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NativeNode && _sameContent(toRecord(), other.toRecord());
+
+  @override
+  int get hashCode => _contentHash(toRecord());
+}
+
+// The same rules as `jsonValuesEqual` and `jsonValueHash` in leonard_agent's
+// `lib/src/json_value.dart`. This is a copy because leonard_agent must not be a
+// runtime dependency of this package. A fix to one belongs in the other too.
+bool _sameContent(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final Object? key in a.keys) {
+      if (!b.containsKey(key)) return false;
+      if (!_sameContent(a[key], b[key])) return false;
+    }
+    return true;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_sameContent(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
+}
+
+// Agrees with [_sameContent]: the order of a map's entries does not count.
+int _contentHash(Object? value) {
+  if (value is Map) {
+    return Object.hashAllUnordered(<int>[
+      for (final MapEntry<Object?, Object?> entry in value.entries)
+        Object.hash(entry.key, _contentHash(entry.value)),
+    ]);
+  }
+  if (value is List) return Object.hashAll(value.map(_contentHash));
+  return value.hashCode;
 }
 
 /// A point-in-time snapshot of the native app's flattened a11y tree.
@@ -151,6 +200,7 @@ class NativeSnapshot {
   /// `ios` | `android` | `darwin`.
   final String platform;
 
-  /// Flattened a11y tree, in document order.
+  /// Flattened a11y tree, in document order. Each node has an [NativeNode.id] of
+  /// its own within the snapshot.
   final List<NativeNode> nodes;
 }
