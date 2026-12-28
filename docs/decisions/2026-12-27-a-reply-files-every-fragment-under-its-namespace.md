@@ -23,7 +23,8 @@ register:
     - "leonard-reads-observations-from-the-genesis-tree-data-renderer"
     - "the-core-reports-route-layers-only"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-reader-names-the-revision-it-starts-from
   bead: "lenny-adppj"
   legacy-id: null
 ---
