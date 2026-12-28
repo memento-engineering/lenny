@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking:** `LeonardProviderObserver.recentChanges()` is removed. The
+  observer keeps the live providers and the recent changes in a notifier that
+  the extension's component watches, so an observation before which no provider
+  changed builds nothing. The fragment is the same.
+  Migration: read the changes from `recent_state_changes` in the observation.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.

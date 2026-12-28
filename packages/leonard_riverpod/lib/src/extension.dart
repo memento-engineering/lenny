@@ -1,8 +1,9 @@
 import 'package:leonard_flutter/contract.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:genesis_tree/genesis_tree.dart' show Component;
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 import 'internals.dart';
+import 'provider_tracker.dart';
 import 'riverpod_perception.dart';
 
 class _InvalidateTool extends LeonardTool {
@@ -65,7 +66,6 @@ class RiverpodLeonardExtension extends LeonardExtension
 
   final ProviderContainer _c;
   final LeonardProviderObserver _o;
-  bool _initialized = false;
   late final _InvalidateTool _tool = _InvalidateTool(_c, _o);
 
   /// The observer this extension uses to track providers; hosts include it
@@ -80,7 +80,7 @@ class RiverpodLeonardExtension extends LeonardExtension
 
   @override
   Future<void> initialize(ExtensionContext c) async {
-    _initialized = true;
+    _o.tracker.setInitialized(true);
   }
 
   @override
@@ -91,10 +91,16 @@ class RiverpodLeonardExtension extends LeonardExtension
 
   @override
   Future<void> dispose() async {
-    _initialized = false;
+    // The notifier is not disposed: the container may still report to the
+    // observer, which writes it.
+    _o.tracker.setInitialized(false);
     _o.clear();
   }
 
   @override
-  Component buildPerception() => RiverpodPerception(_o, () => _initialized);
+  genesis.Component buildPerception() =>
+      genesis.StateNotifierProvider<ProviderTracker, TrackedProviders>.value(
+        value: _o.tracker,
+        child: const RiverpodPerception(),
+      );
 }

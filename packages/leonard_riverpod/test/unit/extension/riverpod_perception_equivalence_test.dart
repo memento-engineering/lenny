@@ -6,26 +6,13 @@ import 'dart:io';
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_flutter_test/leonard_flutter_test.dart';
 import 'package:leonard_riverpod/leonard_riverpod.dart';
-import 'package:leonard_riverpod/src/internals.dart' show StateChange;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
-/// Stamps each change with the turn the golden has. The observer itself always
-/// stamps turn 0.
-class _TurnTwoObserver extends LeonardProviderObserver {
-  @override
-  List<StateChange> recentChanges() => <StateChange>[
-    for (final StateChange change in super.recentChanges())
-      StateChange(providerId: change.providerId, atTurn: 2),
-  ];
-}
-
 /// Build an extension whose observer is installed on its container.
-({RiverpodLeonardExtension extension, ProviderContainer container}) _wired([
-  LeonardProviderObserver? given,
-]) {
-  final LeonardProviderObserver observer = given ?? LeonardProviderObserver();
+({RiverpodLeonardExtension extension, ProviderContainer container}) _wired() {
+  final LeonardProviderObserver observer = LeonardProviderObserver();
   final ProviderContainer container = ProviderContainer(
     observers: <ProviderObserver>[observer],
   );
@@ -122,7 +109,7 @@ void main() {
   test(
     'golden: perception fragment matches committed riverpod golden',
     () async {
-      final w = _wired(_TurnTwoObserver());
+      final w = _wired();
       addTearDown(w.container.dispose);
       await w.extension.initialize(ctx());
 
@@ -138,11 +125,12 @@ void main() {
         name: 'authStateProvider',
       );
 
-      // didAddProvider in declared order -> live map insertion order.
+      // didAddProvider in declared order -> the order the ids are shown in.
       expect(w.container.read(userListProvider), 0);
       expect(w.container.read(authStateProvider), 0);
-      // didUpdateProvider only on userListProvider -> a single change.
-      w.container.read(userListProvider.notifier).state = 1;
+      // Recorded by hand, because the observer stamps every change with turn 0.
+      // An update of the provider itself would record a second change.
+      w.extension.observer.tracker.record('userListProvider', atTurn: 2);
 
       final Map<String, Object?> perceptionFrag = _harvestFragment(w.extension);
 
