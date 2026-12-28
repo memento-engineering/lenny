@@ -68,6 +68,31 @@ void main() {
     expect(panes['%0'], containsPair('recent_output', 'hello\nworld'));
   });
 
+  test('dispose drops a refresh in flight and can be called twice', () async {
+    final fake = _populatedFake();
+    final populated = fake.handler!;
+    final ext = TmuxExtension(_client(fake));
+    final tree = _tree(ext);
+    await ext.initialize(ExtensionContext(namespace: 'tmux'));
+    final shown = tree.read();
+    final panes = shown['tmux']!['panes']! as Map<String, dynamic>;
+    expect(panes['%0'], containsPair('recent_output', 'hello\nworld'));
+
+    // Called at the last command of the refresh, so that the refresh ends while
+    // dispose() still waits for the watcher and the notifier is not disposed.
+    late final Future<void> disposed;
+    fake.handler = (a) {
+      if (!a.contains('capture-pane')) return populated(a);
+      disposed = ext.dispose();
+      return FakeTmuxExecutor.ok('changed\n');
+    };
+    await ext.refreshNow();
+    await disposed;
+    await ext.dispose();
+
+    expect(tree.read(), shown);
+  });
+
   test('send_keys tool dispatches a literal send to the client verb', () async {
     final fake = _populatedFake();
     final ext = TmuxExtension(_client(fake));

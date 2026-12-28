@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The tmux namespace is built again only after a refresh, and a session or a
+  pane that did not change keeps its component: the extension now keeps its last
+  observation in a `StateNotifier` of its own. The public API and the JSON are
+  unchanged.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.

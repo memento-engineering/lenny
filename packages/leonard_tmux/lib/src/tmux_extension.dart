@@ -2,13 +2,14 @@
 ///
 /// A stateful, self-watching extension — the same shape as the Flutter
 /// reference extensions (riverpod/dio): [initialize] subscribes to a
-/// genesis_tmux [ObservationSource] and keeps a live [TmuxObservation]
-/// current off the [TmuxEvent] stream, so the mounted perception reads it
-/// **synchronously** at each observation. There is no async work at
-/// observation time; the async I/O lives in the watcher (started in
-/// [initialize]) exactly as riverpod's observer accrues changes out-of-band. Tools (`send_keys`, `new_session`)
-/// dispatch to the underlying genesis_tmux verbs and refresh the snapshot so
-/// the next observation reflects the action promptly.
+/// genesis_tmux [ObservationSource] and, off the [TmuxEvent] stream, puts each
+/// new [TmuxObservation] into a `StateNotifier` the extension keeps to itself.
+/// The mounted component watches it, so its build is **synchronous** and runs
+/// only after a refresh. There is no async work at observation time; the async
+/// I/O lives in the watcher (started in [initialize]) exactly as riverpod's
+/// observer accrues changes out-of-band. Tools (`send_keys`, `new_session`)
+/// dispatch to the underlying genesis_tmux verbs and refresh the observation
+/// so the next one reflects the action promptly.
 library;
 
 import 'dart:async';
@@ -40,7 +41,7 @@ class TmuxExtension extends LeonardExtension with PerceptionExtension {
 
   ObservationSource? _source;
   StreamSubscription<TmuxEvent>? _sub;
-  TmuxObservation? _live;
+  final TmuxObservationNotifier _observation = TmuxObservationNotifier();
   bool _refreshing = false;
   bool _disposed = false;
 
@@ -67,7 +68,11 @@ class TmuxExtension extends LeonardExtension with PerceptionExtension {
   }
 
   @override
-  Component buildPerception() => _LivePerception(this);
+  Component buildPerception() =>
+      StateNotifierProvider<TmuxObservationNotifier, TmuxObservation?>.value(
+        value: _observation,
+        child: const TmuxView(),
+      );
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -77,11 +82,14 @@ class TmuxExtension extends LeonardExtension with PerceptionExtension {
 
   @override
   Future<void> dispose() async {
+    if (_disposed) return;
     _disposed = true;
     await _sub?.cancel();
     _sub = null;
     await _source?.close();
     _source = null;
+    // A tree that is still mounted keeps the last value it was given.
+    _observation.dispose();
   }
 
   /// Re-gathers the live snapshot now. Called by the tools after they act so
@@ -97,27 +105,17 @@ class TmuxExtension extends LeonardExtension with PerceptionExtension {
     if (_disposed || _refreshing) return;
     _refreshing = true;
     try {
-      _live = await gatherTmuxObservation(client, captureLines: captureLines);
+      final observation = await gatherTmuxObservation(
+        client,
+        captureLines: captureLines,
+      );
+      // dispose() may have run while this gathered.
+      if (!_disposed) _observation.show(observation);
     } on Object {
       // Keep the last good snapshot on a transient gather failure.
     } finally {
       _refreshing = false;
     }
-  }
-}
-
-/// Shows the snapshot the watcher holds at each observation, and nothing while
-/// there is none.
-class _LivePerception extends StatelessComponent {
-  const _LivePerception(this._ext);
-
-  final TmuxExtension _ext;
-
-  @override
-  Component build(BuildContext context) {
-    context.watch<ObservationTime>();
-    final live = _ext._live;
-    return live == null ? const Fragment() : TmuxPerception(live);
   }
 }
 
