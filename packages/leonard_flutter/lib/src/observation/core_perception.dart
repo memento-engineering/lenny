@@ -4,6 +4,7 @@ import 'package:genesis_tree/data.dart';
 import 'package:genesis_tree/genesis_tree.dart';
 
 import '../contract/observation_tree.dart';
+import '../errors/error_ring_buffer.dart';
 import '../semantics/semantics_capture.dart';
 
 /// Holds the semantics capture the core perception shows.
@@ -34,8 +35,8 @@ class CorePerception extends StatelessComponent {
   /// Holds the last capture. Its owner disposes it.
   final CoreSemantics semantics;
 
-  /// Reads the errors the host has recorded, as JSON maps.
-  final List<Map<String, Object?>> Function() readErrors;
+  /// Reads the entries of the errors the host has recorded.
+  final List<ErrorEntry> Function() readErrors;
 
   @override
   Component build(BuildContext context) =>
@@ -48,7 +49,7 @@ class CorePerception extends StatelessComponent {
 class _CoreFragment extends StatelessComponent {
   const _CoreFragment(this.readErrors);
 
-  final List<Map<String, Object?>> Function() readErrors;
+  final List<ErrorEntry> Function() readErrors;
 
   @override
   Component build(BuildContext context) {
@@ -72,7 +73,16 @@ class _CoreFragment extends StatelessComponent {
           ],
         ),
         JsonData('route_layers', snapshot.routeLayers),
-        JsonData('errors', readErrors()),
+        Sequence(
+          'errors',
+          children: <Component>[
+            Each<ErrorEntry>(
+              readErrors(),
+              keyOf: (ErrorEntry entry) => entry.seq,
+              builder: _errorNode,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -135,5 +145,17 @@ Component _recordNode(_SemanticsRecord record, Key key) => Node(
         JsonData(name, value, key: ValueKey<String>(name))
       else
         Field(name, value, key: ValueKey<String>(name)),
+  ],
+);
+
+/// Shows the members of [entry] in the order [ErrorEntry.toJson] writes them.
+Component _errorNode(ErrorEntry entry, Key key) => Node(
+  'error',
+  key: key,
+  children: <Component>[
+    Field('seq', entry.seq),
+    Field('message', entry.message),
+    JsonData('frames', entry.frames),
+    Field('wallClockOffsetMs', entry.wallClockOffsetMs),
   ],
 );

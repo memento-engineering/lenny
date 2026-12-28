@@ -29,11 +29,19 @@ Map<String, Object?> _loadGolden(String name) =>
     (jsonDecode(_goldenFile(name).readAsStringSync()) as Map)
         .cast<String, Object?>();
 
+/// The entry that [json], an error of a golden, was written from.
+ErrorEntry _entryOf(Map<String, Object?> json) => ErrorEntry(
+  seq: json['seq']! as int,
+  message: json['message']! as String,
+  frames: (json['frames']! as List<Object?>).cast<String>(),
+  wallClockOffsetMs: json['wallClockOffsetMs']! as int,
+);
+
 /// Reads what [CorePerception] shows for the given values, from a tree of its
 /// own.
 Map<String, Object?> _coreFragment({
   required SemanticsSnapshot snapshot,
-  required List<Map<String, Object?>> errors,
+  required List<ErrorEntry> errors,
 }) {
   final CoreSemantics semantics = CoreSemantics();
   final ObservationTree tree = ObservationTree(
@@ -59,7 +67,7 @@ void main() {
             .toList(growable: false),
       ),
       errors: (golden['errors']! as List<Object?>)
-          .map((Object? e) => (e! as Map).cast<String, Object?>())
+          .map((Object? e) => _entryOf((e! as Map).cast<String, Object?>()))
           .toList(growable: false),
     );
 
@@ -85,13 +93,13 @@ void main() {
       <String, Object?>{'node': 1, 'name': null},
       <String, Object?>{'node': 2, 'name': 'Alert'},
     ];
-    final List<Map<String, Object?>> errors = <Map<String, Object?>>[
+    final List<ErrorEntry> errors = <ErrorEntry>[
       ErrorEntry(
         seq: 1,
         message: 'boom',
         frames: const <String>['#0 main'],
         wallClockOffsetMs: 42,
-      ).toJson(),
+      ),
     ];
 
     final Map<String, Object?> core = _coreFragment(
@@ -108,7 +116,7 @@ void main() {
       jsonEncode(<String, Object?>{
         'semantics': nodes,
         'route_layers': layers,
-        'errors': errors,
+        'errors': <Object?>[for (final ErrorEntry e in errors) e.toJson()],
       }),
     );
   });
@@ -117,7 +125,7 @@ void main() {
     expect(
       _coreFragment(
         snapshot: SemanticsSnapshot.empty,
-        errors: const <Map<String, Object?>>[],
+        errors: const <ErrorEntry>[],
       ),
       <String, Object?>{
         'semantics': <Object?>[],
@@ -128,7 +136,7 @@ void main() {
   });
 
   test('each read shows the errors of its moment', () {
-    final List<Map<String, Object?>> errors = <Map<String, Object?>>[];
+    final List<ErrorEntry> errors = <ErrorEntry>[];
     final ObservationTree tree = ObservationTree(
       sources: <String, genesis.Component Function()>{
         'core': () => CorePerception(CoreSemantics(), () => errors),
@@ -138,10 +146,14 @@ void main() {
     addTearDown(tree.dispose);
     expect(tree.read()['core']!['errors'], isEmpty);
 
-    errors.add(<String, Object?>{'message': 'boom'});
+    final ErrorEntry entry = ErrorEntry(
+      seq: 1,
+      message: 'boom',
+      frames: const <String>['#0 main'],
+      wallClockOffsetMs: 42,
+    );
+    errors.add(entry);
 
-    expect(tree.read()['core']!['errors'], <Object?>[
-      <String, Object?>{'message': 'boom'},
-    ]);
+    expect(tree.read()['core']!['errors'], <Object?>[entry.toJson()]);
   });
 }

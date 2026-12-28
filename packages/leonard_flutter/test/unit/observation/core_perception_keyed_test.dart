@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_tree/data.dart';
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
 import 'package:leonard_flutter/contract.dart';
+import 'package:leonard_flutter/src/errors/error_ring_buffer.dart';
 import 'package:leonard_flutter/src/observation/core_perception.dart';
 import 'package:leonard_flutter/src/semantics/semantics_capture.dart';
 
@@ -21,14 +22,18 @@ typedef _Held =
 /// Mounts the core perception as a host does: under a document, and under a
 /// clock that ticks at each observation. Only [observe] runs a frame.
 final class _View {
-  _View() {
+  /// Shows the entries of [errors], or none.
+  _View({ErrorRingBuffer? errors}) {
     binding = genesis.TreeBinding()..framesEnabled = false;
     binding.attachRoot(
       genesis.StateNotifierProvider<ObservationClock, ObservationTime>.value(
         value: clock,
         child: Document(
           painter: painter,
-          child: CorePerception(semantics, () => const []),
+          child: CorePerception(
+            semantics,
+            () => errors?.entries ?? const <ErrorEntry>[],
+          ),
         ),
       ),
     );
@@ -46,7 +51,7 @@ final class _View {
 
   /// Makes one observation of [records] and gives what it changed in the
   /// document. Expects that the document then shows exactly [records].
-  List<DataChange> observe(List<_Record> records) {
+  List<DataChange> observe([List<_Record> records = const <_Record>[]]) {
     semantics.show(SemanticsSnapshot.forTesting(nodes: records));
     clock.tick();
     binding.pump();
@@ -233,5 +238,53 @@ void main() {
 
     view.observe(records(label: 'Volume'));
     _expectKept(second, view.held('id'), rebuilt: <Object>{2});
+  });
+
+  test('a new error is one insertion', () {
+    final ErrorRingBuffer ring = ErrorRingBuffer(
+      capacity: 10,
+      sessionClock: Stopwatch(),
+    );
+    ring.add('first', StackTrace.current);
+    ring.add('second', StackTrace.current);
+    final _View view = _View(errors: ring)..observe();
+    final _Held before = view.held('seq');
+    expect(before.keys, <Object>[1, 2]);
+
+    final ErrorEntry added = ring.add('third', StackTrace.current);
+    final List<DataChange> changes = view.observe();
+
+    _expectKept(before, view.held('seq'));
+    final DataInserted inserted = changes.single as DataInserted;
+    expect(inserted.parentPointer, '/core/errors');
+    expect(inserted.index, 2);
+    expect(jsonEncode(inserted.datum.toJson()), jsonEncode(added.toJson()));
+  });
+
+  test('an error in a full ring also removes the oldest', () {
+    final ErrorRingBuffer ring = ErrorRingBuffer(
+      capacity: 2,
+      sessionClock: Stopwatch(),
+    );
+    final ErrorEntry oldest = ring.add('first', StackTrace.current);
+    ring.add('second', StackTrace.current);
+    final _View view = _View(errors: ring)..observe();
+    final _Held before = view.held('seq');
+
+    final ErrorEntry added = ring.add('third', StackTrace.current);
+    final List<DataChange> changes = view.observe();
+
+    final _Held after = view.held('seq');
+    expect(after.keys, <Object>[2, 3]);
+    _expectKept(before..remove(1), after);
+    expect(changes, hasLength(2));
+    final DataRemoved removed = changes.first as DataRemoved;
+    expect(removed.parentPointer, '/core/errors');
+    expect(removed.index, 0);
+    expect(jsonEncode(removed.datum.toJson()), jsonEncode(oldest.toJson()));
+    final DataInserted inserted = changes.last as DataInserted;
+    expect(inserted.parentPointer, '/core/errors');
+    expect(inserted.index, 1);
+    expect(jsonEncode(inserted.datum.toJson()), jsonEncode(added.toJson()));
   });
 }

@@ -484,12 +484,12 @@ void main() {
       expect(children, hasLength(4));
       expect(
         _propertyNames(children[0]),
-        containsAll(<String>['route_layers', 'errors', 'stability']),
+        containsAll(<String>['route_layers', 'stability']),
       );
-      // The semantics.
+      // The semantics and the errors, in that order.
       expect(
         children[0].children.map((genesis.TreeNode n) => n.componentType),
-        <String>['Sequence'],
+        <String>['Sequence', 'Sequence'],
       );
       expect(_propertyNames(children[0]), isNot(contains('routes')));
       expect(_propertyNames(children[1]), contains('extensionA'));
