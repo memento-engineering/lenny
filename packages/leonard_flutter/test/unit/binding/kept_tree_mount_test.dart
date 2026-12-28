@@ -123,11 +123,14 @@ void main() {
     if (!gated.gate.isCompleted) gated.gate.complete();
   }
 
-  Future<Map<String, Object?>> observe() async =>
+  Future<Map<String, Object?>> observe({String? since}) async =>
       (jsonDecode(
                 await binding.invokeServiceExtension(
                   'ext.leonard.core.get_stable_observation',
-                  const <String, String>{'actionRelativeBudgetMs': '1'},
+                  <String, String>{
+                    'actionRelativeBudgetMs': '1',
+                    'since': ?since,
+                  },
                 ),
               )
               as Map<String, Object?>)['value']!
@@ -159,7 +162,7 @@ void main() {
 
     final Map<String, Object?> obs = await observe();
 
-    expect(obs.keys, <String>['document', 'stability']);
+    expect(obs.keys, <String>['revision', 'document', 'stability']);
     final Map<String, Object?> document =
         obs['document']! as Map<String, Object?>;
     // The core is first, though the stand-in was registered last.
@@ -184,6 +187,23 @@ void main() {
       'core': <String, Object?>{'semantics': <Object?>[], 'stand_in': true},
       'gated': gatedFragment,
     });
+  });
+
+  test('a request that names its revision fails too when the core shows no '
+      'semantics', () async {
+    openGate();
+    addTearDown(() => core.isEmpty = false);
+    final Object? held = (await observe())['revision'];
+
+    core.isEmpty = true;
+    await expectLater(observe(since: '$held'), throwsStateError);
+
+    core.isEmpty = false;
+    final Map<String, Object?> obs = await observe(since: '$held');
+    expect(obs.keys, <String>['revision', 'base', 'changes', 'stability']);
+    expect(obs['base'], held);
+    // The core left and came back, as it was at that revision.
+    expect(obs['changes'], isList);
   });
 
   // Last: it takes the binding down.

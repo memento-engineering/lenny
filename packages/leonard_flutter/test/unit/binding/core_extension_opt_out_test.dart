@@ -95,7 +95,7 @@ void main() {
         (jsonDecode(body) as Map<String, Object?>)['value']!
             as Map<String, Object?>;
 
-    expect(obs.keys, <String>['document', 'stability']);
+    expect(obs.keys, <String>['revision', 'document', 'stability']);
     final Map<String, Object?> document =
         obs['document']! as Map<String, Object?>;
     expect(document.keys, <String>['core']);

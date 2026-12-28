@@ -2,4 +2,4 @@
 library;
 
 export 'package:leonard_contract/leonard_contract.dart'
-    show ObservationClock, ObservationTime, ObservationTree;
+    show ObservationClock, ObservationReply, ObservationTime, ObservationTree;
