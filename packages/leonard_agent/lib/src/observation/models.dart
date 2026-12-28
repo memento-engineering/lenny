@@ -78,19 +78,22 @@ class Observation {
     );
   }
 
-  /// Decode a wire-format observation map. Tolerant of missing keys: any
-  /// absent top-level field is treated as empty. The route names an older app
-  /// or trajectory carries (`routes`, `routeStack`) are passed over.
+  /// Decodes the typed form: what [toJson] writes, and what an older run
+  /// recorded in that form. A host's reply is read by [Observation.fromWire].
+  ///
+  /// Tolerant of a missing or malformed part, as [Observation.fromWire] is.
+  /// The core's `nodes` are a map or a list of records. Every other member is
+  /// passed over, such as the `routeStack` an older run recorded in its core.
   factory Observation.fromJson(Map<String, dynamic> j) {
     final Object? rawCore = j['core'];
-    final Map<dynamic, dynamic>? bundledCore = rawCore is Map ? rawCore : null;
+    final Map<dynamic, dynamic> core = rawCore is Map
+        ? rawCore
+        : const <dynamic, dynamic>{};
     return Observation(
       core: CoreFragment(
-        routeLayers: _decodeRouteLayers(
-          bundledCore?['routeLayers'] ?? j['route_layers'],
-        ),
-        nodes: _decodeNodes(bundledCore?['nodes'] ?? j['semantics']),
-        errors: _decodeErrors(bundledCore?['errors'] ?? j['errors']),
+        routeLayers: _decodeRouteLayers(core['routeLayers']),
+        nodes: _decodeNodes(core['nodes']),
+        errors: _decodeErrors(core['errors']),
       ),
       extensions: _decodeExtensions(j['extensions']),
       stability: _decodeStability(j['stability']),
