@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- An observation names its revision. `ObservationTree.observe` answers a reader
+  that names the revision it holds in `since` with the changes from there, as a
+  JSON Patch. It returns the new `ObservationReply`, which has the whole
+  document too. The tree holds eight revisions, and one it does not hold is
+  answered whole. `read()` is as before.
 - **Breaking:** a failed extension is shown in place and never disabled.
   When the whole extension failed, its fragment is
   `{"error": {"message": …, "context": …}}`, and its component is mounted fresh

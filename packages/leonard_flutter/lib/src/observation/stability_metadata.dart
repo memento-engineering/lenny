@@ -2,7 +2,16 @@ import 'observation_request.dart';
 
 /// Termination reason recorded in the response under
 /// `stability.terminated_by` (PRD §9.2).
-enum TerminatedBy { routeChange, semanticsChange, idle, quietFrame, budget }
+///
+/// [none] is the reason under the policy `none`, which waits for nothing.
+enum TerminatedBy {
+  routeChange,
+  semanticsChange,
+  idle,
+  quietFrame,
+  budget,
+  none,
+}
 
 /// Wire mapping for [TerminatedBy] values.
 const Map<TerminatedBy, String> kTerminatedByWireNames = <TerminatedBy, String>{
@@ -11,6 +20,7 @@ const Map<TerminatedBy, String> kTerminatedByWireNames = <TerminatedBy, String>{
   TerminatedBy.idle: 'idle',
   TerminatedBy.quietFrame: 'quiet_frame',
   TerminatedBy.budget: 'budget',
+  TerminatedBy.none: 'none',
 };
 
 /// Per-extension busy descriptor included in the response's
@@ -53,7 +63,8 @@ class StabilityMetadata {
   /// Termination reason for the observation loop.
   final TerminatedBy terminatedBy;
 
-  /// Wall-clock duration the policy loop ran for, in ms.
+  /// Wall-clock duration the policy loop ran for, in ms. 0 under the policy
+  /// `none`.
   final int durationMs;
 
   /// Verbatim JSON projection of the framework busy snapshot.
@@ -65,8 +76,9 @@ class StabilityMetadata {
   final List<ExtensionBusy> extensionsBusy;
 
   /// Whether the app was quiet when the loop ended (see
-  /// `PolicyTick.settled`). False means a budget ran out first and the
-  /// observation may show a screen mid-animation.
+  /// `PolicyTick.settled`). False means a budget ran out first, or the policy
+  /// `none` found something busy, and the observation may show a screen
+  /// mid-animation.
   final bool settled;
 
   Map<String, Object?> toJson() => <String, Object?>{

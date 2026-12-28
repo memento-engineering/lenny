@@ -21,7 +21,9 @@ import 'package:leonard_contract/leonard_contract.dart';
 /// Registers, via `dart:developer`:
 ///   * `ext.leonard.core.handshake` — protocol version + tool manifest
 ///   * `ext.leonard.core.get_stable_observation` —
-///     `{type: Observation, value: {document: {ns: fragment}}}`
+///     `{type: Observation, value: {revision: r, document: {ns: fragment}}}`,
+///     or `value: {revision: r, base: since, changes: [operation]}` for a
+///     request whose `since` names a revision the host holds
 ///   * `ext.leonard.{ns}.{tool}` — `dispatchToolToEnvelope` per tool
 ///
 /// The hosting program must run with the VM service enabled (e.g.
@@ -64,8 +66,9 @@ class ExplorationHost {
     });
     developer.registerExtension(
       '$kLeonardExtensionPrefix.core.get_stable_observation',
-      (_, _) async =>
-          developer.ServiceExtensionResponse.result(await observationJson()),
+      (_, params) async => developer.ServiceExtensionResponse.result(
+        await observationJson(params),
+      ),
     );
     for (final MapEntry<String, LeonardTool> e in tools.entries) {
       developer.registerExtension('$kLeonardExtensionPrefix.${e.key}', (
@@ -105,19 +108,27 @@ class ExplorationHost {
   }
 
   /// The `core.get_stable_observation` response body (JSON string),
-  /// `{type: Observation, value: {document: {<ns>: <fragment>}}}`. The host
-  /// waits for nothing before it reads, so it sends no `stability`.
+  /// `{type: Observation, value: {revision: <r>, document: {<ns>: <fragment>}}}`.
+  /// The host waits for nothing before it reads, so it sends no `stability`.
   ///
-  /// One [ObservationTree.read] of the kept tree. A tools-only extension (no
+  /// [params] are the raw VM-service parameters. A request may name in `since`
+  /// the revision its reader holds. When the host holds it too, the value is
+  /// `{revision: <r>, base: <since>, changes: [<operation>]}`, where `changes`
+  /// is the JSON Patch from the document of `base` to that of `revision`. When
+  /// it does not, the reply is whole. Every other parameter is passed over.
+  ///
+  /// One [ObservationTree.observe] of the kept tree. A tools-only extension (no
   /// [PerceptionExtension] mixin) contributes no fragment, and neither does one
   /// that shows nothing. One that fails is logged, shown as an `error` in the
   /// place of its fragment, or as an `error-<n>` in the place of the part that
   /// failed, and costs the others nothing.
-  Future<String> observationJson() async {
+  Future<String> observationJson([
+    Map<String, String> params = const <String, String>{},
+  ]) async {
     final ObservationTree tree = (await _prepare()).tree;
     return jsonEncode(<String, Object?>{
       'type': 'Observation',
-      'value': <String, Object?>{'document': tree.read()},
+      'value': tree.observe(since: params['since']).toJson(),
     });
   }
 

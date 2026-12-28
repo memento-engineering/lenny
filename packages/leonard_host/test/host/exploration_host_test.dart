@@ -90,11 +90,15 @@ void main() {
       },
     );
 
-    test('a reply holds one document and nothing else', () async {
+    test('a reply holds its revision and one document', () async {
+      final Matcher first = matches(RegExp(r'^[a-z0-9]+-1$'));
       final perceiving = ExplorationHost(
         extensions: <LeonardExtension>[_DemoExtension()],
       );
-      expect(await _reply(perceiving), <String, Object?>{
+      final Map<String, Object?> reply = await _reply(perceiving);
+      expect(reply.keys, <String>['revision', 'document']);
+      expect(reply, <String, Object?>{
+        'revision': first,
         'document': <String, Object?>{
           'demo': <String, Object?>{'count': 0},
         },
@@ -104,6 +108,7 @@ void main() {
         extensions: <LeonardExtension>[_ToolsOnlyExtension()],
       );
       expect(await _reply(toolsOnly), <String, Object?>{
+        'revision': first,
         'document': <String, Object?>{},
       });
     });
@@ -247,11 +252,72 @@ void main() {
       );
     });
   });
+
+  group('a request that names a revision', () {
+    ExplorationHost demoHost() =>
+        ExplorationHost(extensions: <LeonardExtension>[_DemoExtension()]);
+
+    test('gets the changes since it', () async {
+      final ExplorationHost host = demoHost();
+      final Object? held = (await _reply(host))['revision'];
+      await host.invokeToolJson('demo.bump', <String, String>{'by': '3'});
+
+      final Map<String, Object?> reply = await _reply(
+        host,
+        // Any other parameter is passed over.
+        <String, String>{'policy': 'nobody', 'since': '$held'},
+      );
+
+      expect(reply.keys, <String>['revision', 'base', 'changes']);
+      expect(reply['base'], held);
+      expect(reply['changes'], <Object?>[
+        <String, Object?>{'op': 'replace', 'path': '/demo/count', 'value': 3},
+      ]);
+      final Map<String, Object?> whole = await _reply(host);
+      expect(whole['revision'], reply['revision']);
+      expect(whole['revision'], isNot(held));
+    });
+
+    test('gets no changes when nothing changed', () async {
+      final ExplorationHost host = demoHost();
+      final Object? held = (await _reply(host))['revision'];
+
+      expect(
+        await _reply(host, <String, String>{'since': '$held'}),
+        <String, Object?>{
+          'revision': held,
+          'base': held,
+          'changes': <Object?>[],
+        },
+      );
+    });
+
+    test('gets a whole reply when it is unknown', () async {
+      final ExplorationHost host = demoHost();
+      final Object? newest = (await _reply(host))['revision'];
+      final Object? other = (await _reply(demoHost()))['revision'];
+
+      for (final String since in <String>['nobody-1', '$other']) {
+        expect(
+          await _reply(host, <String, String>{'since': since}),
+          <String, Object?>{
+            'revision': newest,
+            'document': <String, Object?>{
+              'demo': <String, Object?>{'count': 0},
+            },
+          },
+        );
+      }
+    });
+  });
 }
 
-/// The `value` of one reply of [host].
-Future<Map<String, Object?>> _reply(ExplorationHost host) async =>
-    ((jsonDecode(await host.observationJson()) as Map)['value'] as Map)
+/// The `value` of one reply of [host] to a request with [params].
+Future<Map<String, Object?>> _reply(
+  ExplorationHost host, [
+  Map<String, String> params = const <String, String>{},
+]) async =>
+    ((jsonDecode(await host.observationJson(params)) as Map)['value'] as Map)
         .cast<String, Object?>();
 
 /// The `document` of one reply of [host].

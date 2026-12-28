@@ -126,6 +126,100 @@ class _OversizedExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 }
 
+/// Shows what a test gives it, and nothing before that.
+class _GivenExtension extends LeonardExtension with PerceptionExtension {
+  _GivenExtension(this.namespace);
+
+  /// Gives what is shown, or throws. Null for nothing.
+  genesis.Component Function()? show;
+
+  @override
+  final String namespace;
+  @override
+  List<LeonardTool> get tools => const <LeonardTool>[];
+  @override
+  Future<void> initialize(ExtensionContext ctx) async {}
+  @override
+  genesis.Component buildPerception() => RouterView(() => show?.call());
+  @override
+  Future<BusyState> busyState() async => BusyState.idle;
+  @override
+  Future<void> onActionExecuted(ExecutedAction action) async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+/// The component of a [_GivenExtension]. An error in it names this class.
+class RouterView extends genesis.StatelessComponent {
+  const RouterView(this.shown);
+
+  final genesis.Component? Function() shown;
+
+  @override
+  genesis.Component build(genesis.BuildContext context) {
+    context.watch<ObservationTime>();
+    return shown() ?? const genesis.Fragment();
+  }
+}
+
+/// Applies [patch], a JSON Patch, to a copy of [document]. Throws when an
+/// operation is unknown or names nothing.
+Object? _applied(Object? document, Object? patch) {
+  final Map<String, Object?> holder = <String, Object?>{
+    '': jsonDecode(jsonEncode(document)),
+  };
+
+  (Object?, String) find(Object? pointer) {
+    final List<String> tokens = <String>[
+      for (final String token in (pointer! as String).split('/'))
+        token.replaceAll('~1', '/').replaceAll('~0', '~'),
+    ];
+    Object? parent = holder;
+    for (final String token in tokens.take(tokens.length - 1)) {
+      parent = parent is List<Object?>
+          ? parent[int.parse(token)]
+          : (parent! as Map<String, Object?>)[token];
+    }
+    return (parent, tokens.last);
+  }
+
+  void add(Object? pointer, Object? value) {
+    final (Object? parent, String token) = find(pointer);
+    if (parent is List<Object?>) {
+      parent.insert(int.parse(token), value);
+    } else {
+      (parent! as Map<String, Object?>)[token] = value;
+    }
+  }
+
+  Object? remove(Object? pointer) {
+    final (Object? parent, String token) = find(pointer);
+    if (parent is List<Object?>) return parent.removeAt(int.parse(token));
+    final Map<String, Object?> map = parent! as Map<String, Object?>;
+    if (!map.containsKey(token)) throw StateError('$pointer names nothing');
+    return map.remove(token);
+  }
+
+  for (final Object? operation in jsonDecode(jsonEncode(patch)) as List) {
+    final Map<String, Object?> members = operation! as Map<String, Object?>;
+    final Object? path = members['path'];
+    switch (members['op']) {
+      case 'add':
+        add(path, members['value']);
+      case 'remove':
+        remove(path);
+      case 'replace':
+        remove(path);
+        add(path, members['value']);
+      case 'move':
+        add(path, remove(members['from']));
+      case final Object? other:
+        throw StateError('unknown operation $other');
+    }
+  }
+  return holder[''];
+}
+
 /// A screen of [count] labelled semantics records, all inside the 800 by 600
 /// test view.
 class _RecordScreen extends StatelessWidget {
@@ -170,6 +264,8 @@ void main() {
   // share one binding via setUpAll.
   late LeonardBinding binding;
   final _ExtensionA extensionA = _ExtensionA();
+  final _GivenExtension router = _GivenExtension('router');
+  final _GivenExtension dio = _GivenExtension('dio');
   // Scripted clock for the policy loop's `nowMs` so a one-iteration
   // `budget` termination is deterministic. First call returns 0,
   // subsequent calls return values past the action-relative budget.
@@ -188,6 +284,8 @@ void main() {
         const _IdleExtension(),
         const _ThrowingExtension(),
         const _OversizedExtension(),
+        router,
+        dio,
       ],
     )!;
     binding.debugSetPolicyLoopSeamsForTesting(
@@ -269,7 +367,7 @@ void main() {
           jsonDecode(body) as Map<String, Object?>;
       expect(outer['type'], 'Observation');
       final Map<String, Object?> obs = outer['value']! as Map<String, Object?>;
-      expect(obs.keys, <String>['document', 'stability']);
+      expect(obs.keys, <String>['revision', 'document', 'stability']);
       expectWholeDocument(obs);
       final Map<String, Object?> stability =
           obs['stability']! as Map<String, Object?>;
@@ -393,7 +491,12 @@ void main() {
       final Map<String, Object?> obs =
           (jsonDecode(body) as Map<String, Object?>)['value']!
               as Map<String, Object?>;
-      expect(obs.keys, <String>['document', 'stability', 'screenshot_png_b64']);
+      expect(obs.keys, <String>[
+        'revision',
+        'document',
+        'stability',
+        'screenshot_png_b64',
+      ]);
       expectWholeDocument(obs);
       expect(obs['screenshot_png_b64'], 'AAAA');
     });
@@ -442,6 +545,277 @@ void main() {
       expect(first, hasLength(4));
       expect(second, first);
       expect(extensionA.buildPerceptionCalls, 1);
+    });
+  });
+
+  group('a reply that names its revision', () {
+    Future<Map<String, Object?>> observe([
+      Map<String, String> more = const <String, String>{},
+    ]) async =>
+        (jsonDecode(
+                  await binding.invokeServiceExtension(_ext, <String, String>{
+                    ...params(),
+                    ...more,
+                  }),
+                )
+                as Map<String, Object?>)['value']!
+            as Map<String, Object?>;
+
+    void resetScreen() {
+      binding.debugSetSemanticsCaptureForTesting(null);
+      router.show = null;
+      dio.show = null;
+    }
+
+    genesis.Component route() => const genesis.Node(
+      'router',
+      children: <genesis.Component>[
+        genesis.Field('current_route_name', '/'),
+        genesis.Field('arguments', null),
+      ],
+    );
+
+    test('is one of the four of the design', () async {
+      if (!kDebugMode) return;
+      addTearDown(resetScreen);
+
+      const Map<String, Object> add = <String, Object>{
+        'id': 1,
+        'role': 'button',
+        'rect': <int>[0, 0, 80, 48],
+        'label': 'Add',
+        'actions': <String>['tap'],
+      };
+      Map<String, Object> count(String label) => <String, Object>{
+        'id': 2,
+        'role': 'text',
+        'rect': <int>[0, 48, 80, 72],
+        'label': label,
+      };
+      const Map<String, Object> milk = <String, Object>{
+        'id': 3,
+        'role': 'text',
+        'rect': <int>[0, 72, 80, 96],
+        'label': 'Milk',
+      };
+      const Map<String, Object> eggs = <String, Object>{
+        'id': 4,
+        'role': 'text',
+        'rect': <int>[0, 96, 80, 120],
+        'label': 'Eggs',
+      };
+      const List<Map<String, Object?>> layers = <Map<String, Object?>>[
+        <String, Object?>{'node': 1, 'name': '/'},
+      ];
+      const Map<String, Object?> routerFragment = <String, Object?>{
+        'current_route_name': '/',
+        'arguments': null,
+      };
+      const Map<String, Object?> routerError = <String, Object?>{
+        'error': <String, Object?>{
+          'message': 'Bad state: no navigator',
+          'context': 'building RouterView',
+        },
+      };
+      const Map<String, Object?> dioFragment = <String, Object?>{
+        'in_flight': <Object?>[],
+        'recent_completed': <Object?>[
+          <String, Object?>{
+            'id': 'r1',
+            'method': 'POST',
+            'host': 'api.example.com',
+            'path': '/items',
+            'status': 201,
+            'duration_ms': 82,
+          },
+        ],
+      };
+
+      void showNodes(List<Map<String, Object>> nodes) =>
+          binding.debugSetSemanticsCaptureForTesting(
+            () async =>
+                SemanticsSnapshot.forTesting(nodes: nodes, routeLayers: layers),
+          );
+      // The document of the design with [nodes] on the screen.
+      Map<String, Object?> screen(
+        List<Map<String, Object>> nodes,
+        Map<String, Object?> rest,
+      ) => <String, Object?>{
+        'core': <String, Object?>{
+          'semantics': nodes,
+          'route_layers': layers,
+          'errors': <Object?>[
+            for (final ErrorEntry entry in binding.debugErrorEntries())
+              entry.toJson(),
+          ],
+        },
+        ...rest,
+      };
+      // [document] less what the other extensions of this file always show.
+      Map<String, Object?> ofDesign(Object? document) =>
+          <String, Object?>{...document! as Map<String, Object?>}..removeWhere(
+            (String namespace, _) => const <String>{
+              'a',
+              'b',
+              'throwing',
+              'oversized',
+            }.contains(namespace),
+          );
+
+      final Map<Object?, Object?> documents = <Object?, Object?>{};
+      // Asks for the changes since [base], checks them against a whole reply
+      // and [expected], and gives the revision.
+      Future<String> expectChanges(
+        String base,
+        Map<String, Object?> expected,
+      ) async {
+        final Map<String, Object?> reply = await observe(<String, String>{
+          'since': base,
+        });
+        expect(reply.keys, <String>[
+          'revision',
+          'base',
+          'changes',
+          'stability',
+        ]);
+        expect(reply['base'], base);
+        final Map<String, Object?> whole = await observe();
+        expect(whole['revision'], reply['revision']);
+        expect(_applied(documents[base], reply['changes']), whole['document']);
+        expect(ofDesign(whole['document']), expected);
+        documents[reply['revision']] = whole['document'];
+        return reply['revision']! as String;
+      }
+
+      // The first request.
+      showNodes(<Map<String, Object>>[add, count('0 items')]);
+      router.show = route;
+      final Map<String, Object?> first = await observe();
+      expect(first.keys, <String>['revision', 'document', 'stability']);
+      final String one = first['revision']! as String;
+      expect(one, matches(RegExp(r'^[a-z0-9]+-[0-9]+$')));
+      expect(
+        ofDesign(first['document']),
+        screen(
+          <Map<String, Object>>[add, count('0 items')],
+          <String, Object?>{'router': routerFragment},
+        ),
+      );
+      documents[one] = first['document'];
+
+      // A node joined, a label changed and dio became active.
+      showNodes(<Map<String, Object>>[add, count('1 item'), milk]);
+      dio.show = () => genesis.JsonData('dio', dioFragment);
+      final String two = await expectChanges(
+        one,
+        screen(
+          <Map<String, Object>>[add, count('1 item'), milk],
+          <String, Object?>{'router': routerFragment, 'dio': dioFragment},
+        ),
+      );
+
+      // The component of the router threw.
+      router.show = () => throw StateError('no navigator');
+      final String three = await expectChanges(
+        two,
+        screen(
+          <Map<String, Object>>[add, count('1 item'), milk],
+          <String, Object?>{'router': routerError, 'dio': dioFragment},
+        ),
+      );
+
+      // The last two replies were lost, and a second item joined.
+      showNodes(<Map<String, Object>>[add, count('2 items'), milk, eggs]);
+      final String four = await expectChanges(
+        one,
+        screen(
+          <Map<String, Object>>[add, count('2 items'), milk, eggs],
+          <String, Object?>{'router': routerError, 'dio': dioFragment},
+        ),
+      );
+
+      final int dash = one.lastIndexOf('-');
+      final int number = int.parse(one.substring(dash + 1));
+      expect(
+        <String>[two, three, four],
+        <String>[
+          for (int i = 1; i <= 3; i++)
+            '${one.substring(0, dash)}-${number + i}',
+        ],
+      );
+    });
+
+    test('carries the stability and the screenshot beside the '
+        'changes', () async {
+      if (!kDebugMode) return;
+      addTearDown(resetScreen);
+      binding.debugSetScreenshotCaptureForTesting(() async => 'AAAA');
+      addTearDown(() => binding.debugSetScreenshotCaptureForTesting(null));
+      final Object? held = (await observe())['revision'];
+
+      router.show = route;
+      final Map<String, Object?> obs = await observe(<String, String>{
+        'since': '$held',
+        'includeScreenshot': 'true',
+      });
+
+      expect(obs.keys, <String>[
+        'revision',
+        'base',
+        'changes',
+        'stability',
+        'screenshot_png_b64',
+      ]);
+      expect(obs['stability'], containsPair('policy', 'action-relative'));
+      expect(obs['screenshot_png_b64'], 'AAAA');
+      final List<Object?> changes = obs['changes']! as List<Object?>;
+      expect(changes, isNotEmpty);
+      for (final Object? change in changes) {
+        final Map<String, Object?> members = change! as Map<String, Object?>;
+        for (final Object? pointer in <Object?>[
+          members['path'],
+          members['from'],
+        ]) {
+          expect('$pointer', isNot(startsWith('/stability')));
+          expect('$pointer', isNot(startsWith('/screenshot_png_b64')));
+        }
+      }
+    });
+
+    test('is whole when since is unknown', () async {
+      if (!kDebugMode) return;
+      final Map<String, Object?> obs = await observe(<String, String>{
+        'since': 'nobody-1',
+      });
+      expect(obs.keys, <String>['revision', 'document', 'stability']);
+      expectWholeDocument(obs);
+    });
+
+    test('policy none waits for no frame', () async {
+      if (!kDebugMode) return;
+      int waits = 0;
+      binding.debugSetPolicyLoopSeamsForTesting(
+        waitForFrame: () async => waits++,
+        nowMs: now,
+      );
+      addTearDown(
+        () => binding.debugSetPolicyLoopSeamsForTesting(
+          waitForFrame: () async {},
+          nowMs: now,
+        ),
+      );
+
+      final Map<String, Object?> obs = await observe(<String, String>{
+        'policy': 'none',
+      });
+
+      final Map<String, Object?> stability =
+          obs['stability']! as Map<String, Object?>;
+      expect(stability['policy'], 'none');
+      expect(stability['terminated_by'], 'none');
+      expect(stability['duration_ms'], 0);
+      expect(waits, 0);
+      expectWholeDocument(obs);
     });
   });
 

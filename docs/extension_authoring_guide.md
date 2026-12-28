@@ -248,6 +248,7 @@ the extension's, each under its namespace:
 
 ```json
 {
+  "revision": "k3f9-1",
   "document": {
     "core": {
       "semantics": [
@@ -275,7 +276,39 @@ the extension's, each under its namespace:
 }
 ```
 
-A pure-Dart host sends `document` alone, with no `core` in it.
+A reader sends in `since` the revision it holds and gets the changes from there.
+These are the parameters of such a request:
+
+```json
+{"since": "k3f9-1"}
+```
+
+When the count went from 0 to 1 since then, the reply is this, with `stability`
+beside it as above:
+
+```json
+{
+  "revision": "k3f9-2",
+  "base": "k3f9-1",
+  "changes": [
+    {"op": "replace", "path": "/counter/count", "value": 1}
+  ]
+}
+```
+
+`changes` is a JSON Patch (RFC 6902) from the document of `base` to that of
+`revision`. A host that does not hold the revision answers with the whole
+document.
+
+Give the items of a list, and the members that come and go, a key. An item that
+joins at the front of a list is then one `add`. Without keys the items are
+matched by position, and it is a change of every item after it. The items of a
+list in a `JsonData` have no keys, so write a `Sequence` of components with keys
+where items join, leave or move. The order of the members of a `Node` is no
+change.
+
+A pure-Dart host sends `revision` and `document`, or `revision`, `base` and
+`changes`, and no `stability`. Its document has no `core` in it.
 
 Runnable examples exercise both hosts:
 

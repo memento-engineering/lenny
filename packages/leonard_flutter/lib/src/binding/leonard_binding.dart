@@ -135,6 +135,9 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// Set by that teardown, so that no tree is mounted after it.
   bool _tornDown = false;
 
+  /// Test-only override of the semantics capture of [getStableObservation].
+  Future<SemanticsSnapshot> Function()? _semanticsCaptureForTesting;
+
   /// Test-only override of the screenshot capture of [getStableObservation].
   Future<String?> Function()? _screenshotCaptureForTesting;
 
@@ -667,10 +670,18 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   ///
   /// Polls the framework signals + every extension's `busyState()`
   /// until [req]'s policy terminates, then captures the semantics tree and
-  /// reads the mounted perceptions. The bundle holds one `document` with each
-  /// fragment under its namespace, the core's first under `core`. What
-  /// describes the bundle stands beside it: `stability`, then the screenshot
-  /// when it was asked for and could be taken.
+  /// reads the mounted perceptions. The bundle names the `revision` of that
+  /// observation. What it holds of it depends on [req]:
+  ///
+  /// - With no `since`, one `document` with each fragment under its namespace,
+  ///   the core's first under `core`. So too when the app does not hold the
+  ///   revision that `since` names.
+  /// - With a `since` the app holds, that revision as `base`, and `changes`: the
+  ///   JSON Patch that turns the document of `base` into that of `revision`. It
+  ///   is empty when nothing changed.
+  ///
+  /// What describes the bundle stands beside it: `stability`, then the
+  /// screenshot when it was asked for and could be taken.
   ///
   /// Waits for [extensionsReady] first. An extension that shows nothing is left
   /// out. One that fails is shown as an `error` in the place of its fragment,
@@ -679,7 +690,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// [StateError]: the agent takes a reply with none for one of a host that has
   /// no screen. The next request reads afresh.
   ///
-  /// The observation is sent whole. The agent applies the byte budgets to the
+  /// The observation is never cut. The agent applies the byte budgets to the
   /// reply.
   ///
   /// kDebugMode-gated: callers in release/profile receive a stub empty
@@ -707,21 +718,23 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       settled: tick.settled,
     );
 
-    final SemanticsSnapshot snapshot = await _semanticsCapture
-        .captureSnapshotAsync();
+    final SemanticsSnapshot snapshot =
+        await (_semanticsCaptureForTesting ??
+            _semanticsCapture.captureSnapshotAsync)();
     // Nothing is awaited between these two, so an observation that overlaps
     // this one cannot put its capture in between.
     _coreSemantics.show(snapshot);
-    final Map<String, Map<String, Object?>> document = tree.read();
+    final ObservationReply reply = tree.observe(since: req.since);
 
-    if (document['core']?['semantics'] is! List) {
+    // Also when only the changes are sent.
+    if (reply.document['core']?['semantics'] is! List) {
       throw StateError('the core observation shows no semantics');
     }
     final String? screenshot = req.includeScreenshot
         ? await (_screenshotCaptureForTesting ?? _captureScreenshotOrNull)()
         : null;
     return <String, Object?>{
-      'document': document,
+      ...reply.toJson(),
       'stability': stability.toJson(),
       if (screenshot != null) 'screenshot_png_b64': screenshot,
     };
@@ -944,6 +957,15 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   }) {
     _waitForFrameForTesting = waitForFrame;
     _nowMsForTesting = nowMs;
+  }
+
+  /// Test-only: take the semantics of an observation from [capture] in place of
+  /// the app's semantics tree. Pass null to restore the real capture.
+  @visibleForTesting
+  void debugSetSemanticsCaptureForTesting(
+    Future<SemanticsSnapshot> Function()? capture,
+  ) {
+    _semanticsCaptureForTesting = capture;
   }
 
   /// Test-only: take the screenshot of an observation from [capture] in place

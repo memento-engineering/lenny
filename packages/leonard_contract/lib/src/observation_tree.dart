@@ -1,6 +1,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:genesis_tree/data.dart';
 import 'package:genesis_tree/genesis_tree.dart';
@@ -63,6 +64,41 @@ final class LeonardBuildOwner extends BuildOwner {
   void reportError(TreeErrorDetails details) => _onReport(details);
 }
 
+/// What [ObservationTree.observe] answers one reader.
+final class ObservationReply {
+  ObservationReply._({
+    required this.revision,
+    required this.document,
+    this.base,
+    this.changes,
+  });
+
+  /// Names this observation. A reader sends it back as `since`.
+  final String revision;
+
+  /// The whole observation, as [ObservationTree.read] gives it. It is here also
+  /// when only [changes] are sent.
+  final Map<String, Map<String, Object?>> document;
+
+  /// The revision [changes] start from, which is the one the reader named. Null
+  /// when it named none, and when the tree does not hold that one.
+  final String? base;
+
+  /// The JSON Patch (RFC 6902) that turns the document of [base] into
+  /// [document]. Empty when nothing changed, and null when [base] is null.
+  final List<Map<String, Object?>>? changes;
+
+  /// What a host sends: `revision`, `base` and `changes` when there is a
+  /// [base], and `revision` and `document` otherwise.
+  Map<String, Object?> toJson() => base == null
+      ? <String, Object?>{'revision': revision, 'document': document}
+      : <String, Object?>{
+          'revision': revision,
+          'base': base,
+          'changes': changes,
+        };
+}
+
 /// Keeps the perceptions of a host mounted in one tree, and reads each into
 /// the fragment the host sends.
 ///
@@ -90,6 +126,14 @@ final class LeonardBuildOwner extends BuildOwner {
 /// other namespaces keep what they have mounted.
 ///
 /// No error of a perception leaves [read], and none reaches the zone.
+///
+/// Each observation has a revision, `<word>-<n>`. The word is random and made
+/// with the tree, so no tree takes the revision of another for its own, and
+/// `n` counts up from 1. An observation in which nothing changed has the
+/// revision of the one before. The tree holds eight revisions, and drops the
+/// one that went unused for longest: one is used when it is made and when a
+/// reader names it in [observe]. The tree knows no reader. Each reader says
+/// which revision it holds.
 final class ObservationTree {
   /// Mounts what each of [sources] gives, by namespace and in the order of the
   /// map.
@@ -157,6 +201,22 @@ final class ObservationTree {
   // The namespaces whose own data the last read returned.
   final Set<String> _shown = <String>{};
 
+  // How many revisions the history holds.
+  static const int _capacity = 8;
+
+  // The first part of every revision of this tree.
+  final String _word = _randomWord();
+
+  // What each revision that is held showed, by namespace. A namespace that
+  // showed nothing is not in it. The one that went unused for longest is first.
+  final Map<String, Map<String, _Observed>> _history =
+      <String, Map<String, _Observed>>{};
+
+  // The newest revision, which the history always holds, and how many were
+  // made. Null and 0 before the first.
+  String? _newest;
+  int _made = 0;
+
   bool _disposed = false;
 
   /// Makes one observation: the fragment of each namespace that shows
@@ -176,11 +236,47 @@ final class ObservationTree {
   /// Left out is only a namespace that shows nothing. The maps are the
   /// caller's to change.
   ///
+  /// This is the document of [observe], and makes a revision when that does.
+  ///
   /// Throws [StateError] after [dispose].
-  Map<String, Map<String, Object?>> read() {
+  Map<String, Map<String, Object?>> read() => observe().document;
+
+  /// Makes one observation as [read] does, for a reader that holds the revision
+  /// [since], or none.
+  ///
+  /// When the tree holds [since], the reply has the changes from there. When it
+  /// does not, the reply is whole. That is no error: the reader goes on from
+  /// the revision of the reply.
+  ///
+  /// A namespace that comes, goes, fails or recovers is written whole in the
+  /// changes, as a `remove`, an `add` or both. What a patch cannot carry, such
+  /// as a new order of the members of a [Node], is no change.
+  ///
+  /// The maps and lists of a reply are the caller's to change.
+  ///
+  /// Throws [StateError] after [dispose].
+  ObservationReply observe({String? since}) {
     if (_disposed) {
-      throw StateError('ObservationTree.read() called after dispose().');
+      throw StateError('An ObservationTree was read after dispose().');
     }
+    // Before the read, so that the read cannot drop the one it starts from.
+    final Map<String, _Observed>? base = _history.remove(since);
+    if (since != null && base != null) _history[since] = base;
+
+    final Map<String, _Observed> observed = <String, _Observed>{};
+    final Map<String, Map<String, Object?>> document = _readInto(observed);
+    final String revision = _record(observed);
+    return ObservationReply._(
+      revision: revision,
+      document: document,
+      base: base == null ? null : since,
+      changes: base == null ? null : _patch(base, _history[revision]!),
+    );
+  }
+
+  // Runs one frame and gives the fragment of each namespace that shows
+  // something. Puts what each showed in [observed].
+  Map<String, Map<String, Object?>> _readInto(Map<String, _Observed> observed) {
     final Set<String> failedWhole = <String>{
       ..._stale.keys,
       for (final String namespace in _components.keys)
@@ -196,35 +292,39 @@ final class ObservationTree {
 
     return <String, Map<String, Object?>>{
       for (final String namespace in _namespaces)
-        namespace: ?_fragmentOf(namespace),
+        namespace: ?_fragmentOf(namespace, observed),
     };
   }
 
-  // What the last frame left to show for [namespace], or null for nothing.
-  Map<String, Object?>? _fragmentOf(String namespace) {
+  // The fragment of what the last frame left to show for [namespace], or null
+  // for nothing. Puts what it was made from in [observed].
+  Map<String, Object?>? _fragmentOf(
+    String namespace,
+    Map<String, _Observed> observed,
+  ) {
     // Asked before the painter: it keeps its earlier reading after a failure
     // of this kind.
     final _Failure? failure =
         _sourceFailures[namespace] ?? _stale[namespace] ?? _lasting(namespace);
-    if (failure != null) return failure.toFragment();
+    if (failure != null) return (observed[namespace] = failure).toFragment();
 
     final DataSnapshot? top = _documents.painterOf(namespace).current;
     if (top == null) return null;
     if (_standInAtTop(top) case final _Failure failure) {
-      return failure.toFragment();
+      return (observed[namespace] = failure).toFragment();
     }
-    final Map<String, Object?> fragment = switch (top) {
-      final NodeSnapshot node => node.toJson(),
-      _ => <String, Object?>{},
-    };
+    final _Reading reading = _Reading(top);
+    final Map<String, Object?> fragment = reading.toFragment();
     try {
       // For its throw alone: a painter keeps a NaN, and JSON cannot hold it.
       jsonEncode(fragment);
     } catch (error, stackTrace) {
       _logFailure(namespace, _describe(error, stackTrace));
-      return _Failure.of(error, _writing(namespace)).toFragment();
+      final _Failure failure = _Failure.of(error, _writing(namespace));
+      return (observed[namespace] = failure).toFragment();
     }
     _shown.add(namespace);
+    observed[namespace] = reading;
     return fragment;
   }
 
@@ -255,8 +355,99 @@ final class ObservationTree {
     if (_disposed) return;
     _disposed = true;
     _shown.clear();
+    _history.clear();
+    _newest = null;
     _binding.dispose();
     _clock.dispose();
+  }
+
+  // --- Revisions ---
+
+  // The revision of an observation that showed [observed]: the newest one when
+  // a patch from there has no operation, and a new one otherwise.
+  String _record(Map<String, _Observed> observed) {
+    if (_newest case final String newest
+        when _patch(_history[newest]!, observed).isEmpty) {
+      return newest;
+    }
+    final String revision = _newest = '$_word-${++_made}';
+    _history[revision] = observed;
+    if (_history.length > _capacity) _history.remove(_history.keys.first);
+    return revision;
+  }
+
+  // The JSON Patch from the document of [before] to that of [after], by
+  // namespace in the order of the sources.
+  List<Map<String, Object?>> _patch(
+    Map<String, _Observed> before,
+    Map<String, _Observed> after,
+  ) => <Map<String, Object?>>[
+    for (final String namespace in _namespaces)
+      ..._changesAt(
+        // The tilde first: the other way round would escape that of a `~1`.
+        '/${namespace.replaceAll('~', '~0').replaceAll('/', '~1')}',
+        before[namespace],
+        after[namespace],
+      ),
+  ];
+
+  // The operations for one namespace, whose fragment stands at [root].
+  static List<Map<String, Object?>> _changesAt(
+    String root,
+    _Observed? before,
+    _Observed? after,
+  ) {
+    // Both show nothing, or the same failure.
+    if (before == after) return const <Map<String, Object?>>[];
+    if (before is _Reading && after is _Reading) {
+      final bool wasNode = before.top is NodeSnapshot;
+      final bool isNode = after.top is NodeSnapshot;
+      // Both are the empty fragment, whatever they hold.
+      if (!wasNode && !isNode) return const <Map<String, Object?>>[];
+      if (wasNode && isNode) {
+        final DocumentChanges changes = DocumentChanges.between(
+          before.top,
+          after.top,
+        );
+        // An entry with no parent is about the top itself.
+        if (changes.entries.every((DataChange e) => e.parentId != null)) {
+          return <Map<String, Object?>>[
+            for (final Map<String, Object?> operation
+                in const JsonPatchFormatter().encode(changes))
+              operation.map(
+                (String member, Object? value) => MapEntry<String, Object?>(
+                  member,
+                  member == 'path' || member == 'from'
+                      ? _underRoot(root, value! as String)
+                      : value,
+                ),
+              ),
+          ];
+        }
+      }
+    }
+    return <Map<String, Object?>>[
+      if (before != null) <String, Object?>{'op': 'remove', 'path': root},
+      if (after != null)
+        <String, Object?>{
+          'op': 'add',
+          'path': root,
+          'value': after.toFragment(),
+        },
+    ];
+  }
+
+  // [pointer] with [root] in place of its first part, which is the name of the
+  // top [Node]. That name can be empty.
+  static String _underRoot(String root, String pointer) =>
+      '$root${pointer.substring(pointer.indexOf('/', 1))}';
+
+  static String _randomWord() {
+    const String letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    final Random random = Random.secure();
+    return <String>[
+      for (int i = 0; i < 8; i++) letters[random.nextInt(letters.length)],
+    ].join();
   }
 
   // --- Failures ---
@@ -564,8 +755,32 @@ final class ObservationTree {
   }
 }
 
+/// What a namespace showed in one observation. One that showed nothing has
+/// none.
+@immutable
+sealed class _Observed {
+  const _Observed();
+
+  /// The fragment that is sent for it. A new map at each call: a fragment is
+  /// the caller's to change.
+  Map<String, Object?> toFragment();
+}
+
+/// The data of a namespace that did not fail whole.
+final class _Reading extends _Observed {
+  const _Reading(this.top);
+
+  final DataSnapshot top;
+
+  @override
+  Map<String, Object?> toFragment() => switch (top) {
+    final NodeSnapshot node => node.toJson(),
+    _ => <String, Object?>{},
+  };
+}
+
 /// What a reader is shown of a namespace that failed whole.
-final class _Failure {
+final class _Failure extends _Observed {
   const _Failure(this.message, this.context);
 
   /// The first line of the text of [error], or its type when that line is
@@ -586,10 +801,17 @@ final class _Failure {
   final String message;
   final String context;
 
-  /// A new map at each call: a fragment is the caller's to change.
+  @override
   Map<String, Object?> toFragment() => <String, Object?>{
     'error': <String, Object?>{'message': message, 'context': context},
   };
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Failure && other.message == message && other.context == context;
+
+  @override
+  int get hashCode => Object.hash(message, context);
 }
 
 /// The step from an element to one of its children. It finds the same part again

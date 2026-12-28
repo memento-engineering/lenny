@@ -75,5 +75,20 @@ void main() {
         <String, Object?>{'namespace': 'b'},
       ]);
     });
+
+    test('policy none is written as none twice', () {
+      final Map<String, Object?> json = const StabilityMetadata(
+        policy: StabilityPolicy.none,
+        terminatedBy: TerminatedBy.none,
+        durationMs: 0,
+        frameworkBusy: <String, Object?>{},
+        extensionsBusy: <ExtensionBusy>[],
+        settled: true,
+      ).toJson();
+      expect(json['policy'], 'none');
+      expect(json['terminated_by'], 'none');
+      expect(json['duration_ms'], 0);
+      expect(json['settled'], isTrue);
+    });
   });
 }

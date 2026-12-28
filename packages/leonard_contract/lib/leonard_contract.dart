@@ -13,7 +13,7 @@ export 'src/dispatch.dart'
 export 'src/extension.dart';
 export 'src/extension_context.dart';
 export 'src/observation_tree.dart'
-    show ObservationClock, ObservationTime, ObservationTree;
+    show ObservationClock, ObservationReply, ObservationTime, ObservationTree;
 export 'src/perception_anchor.dart';
 export 'src/perception_extension.dart';
 export 'src/protocol.dart';

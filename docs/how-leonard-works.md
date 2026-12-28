@@ -184,6 +184,7 @@ namespace that owns it, and beside it how the wait ended:
 
 ```json
 {
+  "revision": "k3f9-1",
   "document": {
     "core": {
       "semantics": [
@@ -220,6 +221,43 @@ namespace that owns it, and beside it how the wait ended:
 
 A screenshot stands beside `document` when it was asked for. An agent refuses a
 host of another protocol version when the session starts.
+
+Between two turns little of that changes, so a reader need not get it all again.
+Every reply names its `revision`, and a reader that holds one names it in
+`since`. These are the parameters of such a request:
+
+```json
+{"policy": "action-relative", "since": "k3f9-1"}
+```
+
+The reply then has what changed in place of `document`:
+
+```json
+{
+  "revision": "k3f9-2",
+  "base": "k3f9-1",
+  "changes": [
+    {"op": "replace", "path": "/core/semantics/1/label", "value": "Signing in…"},
+    {"op": "remove", "path": "/core/semantics/1/actions"}
+  ],
+  "stability": {"policy": "action-relative", "terminated_by": "semantics_change", …}
+}
+```
+
+`changes` is a JSON Patch (RFC 6902) that turns the document of `base` into the
+document of `revision`. It is empty when nothing changed, and `revision` is then
+the same as `base`. `stability` and a screenshot describe the one reply, so they
+stand beside `changes` and are never in it.
+
+The host holds eight revisions. It drops the one that went unused for longest,
+and it answers a revision it does not hold, such as one from before a restart,
+with the whole document. It knows no reader: each says itself what it holds, so
+a reader that lost a reply asks again from the revision it has. The agent asks
+for whole replies today.
+
+A reader that follows a running app can send the policy `none`, which answers
+without waiting for the app to settle. `settled` then says whether the app was
+idle at that moment.
 
 Why each piece earns its place:
 
