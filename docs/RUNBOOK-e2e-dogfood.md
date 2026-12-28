@@ -136,9 +136,9 @@ the turn's `observation.core`, and the `[model]` line. That capture is the seed 
   foreground it (`osascript -e 'tell application "System Events" to set frontmost of (first process
   whose name contains "sample") to true'`) or use the wired iOS device (no occlusion). On a fresh
   app the first capture used to race; that's fixed by `captureAsync` (merged).
-- **A `core.*` tool vanished mid-run / `oneOf violated`:** the `core` extension was auto-disabled after
-  3 observation failures (fixed: `core` is exempt, merged). If it recurs, check
-  `loop_driver._accountExtensionStrikes`.
+- **An extension's fragment is an `error`, or holds an `error-<n>`:** the extension, or one part of it,
+  failed while the app built its observation. `message` and `context` say what failed and where, and the
+  stack is in the app's log. No tool is taken away, and the run goes on.
 - **Coordinate-fallback taps miss on a Retina device:** physical-vs-logical px bug, fixed (merged).
   If a synthesized tap/scroll lands off-target, re-check `globalRectOf`.
 - **Reuse the device app; only recompile the CLI.** Rebuild the app **only** when you change

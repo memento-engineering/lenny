@@ -153,12 +153,21 @@ expect(tree.read()['queue']!['waiting'], 1);
 
 Keep one tree for the whole test and read it before and after a change. A test
 that makes a new tree for each read cannot see a value that was read once for
-good. An `ObservationTree` sends no exception on: it leaves the namespace out and
-hands the message to `log`.
+good. An `ObservationTree` sends no exception on: it shows the failure in the
+namespace's place and hands the message to `log`.
 
 ## When a component fails
 
-An error anywhere in your component leaves your whole fragment out of that
-observation, and the host logs it. At the next observation the component is
-mounted fresh, so a `State` in it starts over. The other extensions are not
-affected, and an earlier fragment of yours is never sent as the current one.
+An extension that fails is shown in place, and the host logs the error. It keeps
+its tools and is never disabled, and the other extensions are not affected.
+
+- When one part of your component failed, that part is a member `error-<n>` with
+  a `message` and a `context`, and the rest keeps its `State`. So put a part that
+  may fail in a component of its own.
+- When the whole component failed, your fragment is
+  `{"error": {"message": …, "context": …}}`. At the next observation the
+  component is mounted fresh, so a `State` in it starts over. An earlier fragment
+  of yours is never sent as the current one.
+
+Where you took an absent namespace for a failure, read `error` in its fragment. A
+namespace that is absent now has nothing to show.

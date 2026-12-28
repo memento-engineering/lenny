@@ -83,6 +83,33 @@ void main() {
     }
   });
 
+  test('the docs say that a failed extension is shown and never disabled', () {
+    String read(String path) => File('${root.path}/$path').readAsStringSync();
+
+    final String guide = read('docs/extension_authoring_guide.md');
+    expect(
+      guide,
+      contains('A part that may fail belongs in a component of its own.'),
+    );
+    expect(guide, isNot(contains('fragment out')));
+    expect(guide, isNot(contains('is left out')));
+
+    final String kept = read('docs/migrations/kept-mounted-observations.md');
+    expect(kept, contains('is shown in place'));
+    expect(kept, isNot(contains('fragment out')));
+
+    expect(
+      read('docs/migrations/genesis-data-renderer.md'),
+      isNot(contains('leaves out the fragment')),
+    );
+    for (final String path in const <String>[
+      'docs/RUNBOOK-e2e-dogfood.md',
+      '.agents/agents/lenny-driver.agent.md',
+    ]) {
+      expect(read(path), isNot(contains('auto-disabled')), reason: path);
+    }
+  });
+
   test('each changelog announces the perception that is built once', () {
     _lastReleased.forEach((String package, String version) {
       _expectAnnounced(root, package, _announcement, above: version);
