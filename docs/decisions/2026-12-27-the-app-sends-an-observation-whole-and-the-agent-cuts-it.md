@@ -20,7 +20,8 @@ register:
     - adr-0002-perception-migration
     - leonard-reads-observations-from-the-genesis-tree-data-renderer
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-agent-holds-each-hosts-last-document-whole
   bead: "lenny-aiz3w"
   legacy-id: null
 ---
