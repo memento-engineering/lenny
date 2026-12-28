@@ -6,19 +6,26 @@ import 'package:leonard_tmux/src/tmux_observation.dart';
 import 'package:leonard_tmux/src/tmux_perception.dart';
 import 'package:test/test.dart';
 
-TmuxPaneSnapshot _pane(String id, String recentOutput, {bool active = true}) =>
-    TmuxPaneSnapshot(
-      info: PaneInfo(
-        id: id,
-        windowId: '@0',
-        pid: 1234,
-        active: active,
-        dead: false,
-        deadStatus: null,
-        currentCommand: 'bash',
-      ),
-      recentOutput: recentOutput,
-    );
+TmuxPaneSnapshot _pane(
+  String id,
+  String recentOutput, {
+  String windowId = '@0',
+  String currentCommand = 'bash',
+  int pid = 1234,
+  bool dead = false,
+  bool active = true,
+}) => TmuxPaneSnapshot(
+  info: PaneInfo(
+    id: id,
+    windowId: windowId,
+    pid: pid,
+    active: active,
+    dead: dead,
+    deadStatus: null,
+    currentCommand: currentCommand,
+  ),
+  recentOutput: recentOutput,
+);
 
 Map<String, Object?> _paneFragment(String recentOutput) => <String, Object?>{
   'window': '@0',
@@ -28,8 +35,12 @@ Map<String, Object?> _paneFragment(String recentOutput) => <String, Object?>{
   'recent_output': recentOutput,
 };
 
-SessionInfo _session(String id, String name) =>
-    SessionInfo(id: id, name: name, attached: false, windows: 1);
+SessionInfo _session(
+  String id,
+  String name, {
+  bool attached = false,
+  int windows = 1,
+}) => SessionInfo(id: id, name: name, attached: attached, windows: windows);
 
 /// The sessions `a` and `b` and the panes `%0` and `%1`, new at each call.
 TmuxObservation _observation({
@@ -110,6 +121,39 @@ void _expectBuiltAgain(_Mounted after, _Mounted before) {
   expect(after.component, isNot(same(before.component)));
 }
 
+/// Shows [_observation] and then [next], and expects that this changes the one
+/// value beneath [parentPointer], and builds the session or the pane [name]
+/// again and no other.
+void _expectOneBuiltAgain(
+  TmuxObservation next, {
+  required String name,
+  required String parentPointer,
+  required Object previousValue,
+  required Object value,
+}) {
+  final view = _MountedView();
+  view.notifier.show(_observation());
+  view.observe();
+  final before = view.nodes;
+
+  view.notifier.show(next);
+  expect(view.observe(), [
+    isA<DataValueChanged>()
+        .having((c) => c.parentPointer, 'parentPointer', parentPointer)
+        .having((c) => c.previousValue, 'previousValue', previousValue)
+        .having((c) => c.value, 'value', value),
+  ]);
+  final after = view.nodes;
+  expect(after.keys, before.keys);
+  for (final MapEntry(:key, value: mounted) in before.entries) {
+    if (key == name) {
+      _expectBuiltAgain(after[key]!, mounted);
+    } else {
+      _expectKept(after[key]!, mounted);
+    }
+  }
+}
+
 void main() {
   // tmux lists the panes of a window shared by two sessions once for each.
   test('a pane listed twice is sent once, as its last row', () {
@@ -188,6 +232,43 @@ void main() {
         _expectKept(after[name]!, nodes[name]!);
       }
     });
+
+    // One member at a time, so that each is seen to count on its own.
+    for (final (member, session, previous, value) in [
+      // A session closed and opened again under its name has another id.
+      ('id', _session(r'$9', 'a'), r'$0', r'$9'),
+      ('attached', _session(r'$0', 'a', attached: true), false, true),
+      ('windows', _session(r'$0', 'a', windows: 2), 1, 2),
+    ]) {
+      test('a refresh that changed the $member of one session builds that '
+          'session alone again', () {
+        _expectOneBuiltAgain(
+          _observation(sessions: [session, _session(r'$1', 'b')]),
+          name: 'a',
+          parentPointer: '/tmux/sessions/a',
+          previousValue: previous,
+          value: value,
+        );
+      });
+    }
+
+    for (final (member, pane, previous, value) in [
+      ('window', _pane('%1', 'one', windowId: '@7'), '@0', '@7'),
+      ('command', _pane('%1', 'one', currentCommand: 'vim'), 'bash', 'vim'),
+      ('pid', _pane('%1', 'one', pid: 4321), 1234, 4321),
+      ('dead', _pane('%1', 'one', dead: true), false, true),
+    ]) {
+      test('a refresh that changed the $member of one pane builds that pane '
+          'alone again', () {
+        _expectOneBuiltAgain(
+          _observation(panes: [_pane('%0', 'zero'), pane]),
+          name: '%1',
+          parentPointer: '/tmux/panes/%1',
+          previousValue: previous,
+          value: value,
+        );
+      });
+    }
 
     test('a refresh equal to the last builds no session and no pane again', () {
       final view = _MountedView();
