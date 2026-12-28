@@ -12,6 +12,8 @@ export 'src/dispatch.dart'
     show decodeServiceExtensionParams, dispatchToolToEnvelope;
 export 'src/extension.dart';
 export 'src/extension_context.dart';
+export 'src/observation_tree.dart'
+    show ObservationClock, ObservationTime, ObservationTree;
 export 'src/perception_anchor.dart';
 export 'src/perception_extension.dart';
 export 'src/perception_reader.dart';
