@@ -1,4 +1,6 @@
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -112,7 +114,7 @@ void main() {
         call++;
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': const <Object>[],
           });
         }
@@ -151,7 +153,7 @@ void main() {
       ) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': const <Object>[],
           });
         }
@@ -196,7 +198,7 @@ void main() {
       ) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': const <Object>[],
           });
         }

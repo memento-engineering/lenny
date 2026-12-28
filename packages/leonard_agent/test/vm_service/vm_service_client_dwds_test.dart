@@ -1,11 +1,13 @@
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
 import '../support/leonard_vm_service_fake.dart';
 
 const Map<String, dynamic> _handshake = <String, dynamic>{
-  'protocolVersion': '2',
+  'protocolVersion': kLeonardProtocolVersion,
   'extensions': <Map<String, dynamic>>[
     <String, dynamic>{
       'namespace': 'core',
@@ -58,7 +60,7 @@ void main() {
         final Observation observation = await session.observe();
 
         expect(fake.getVmCalls, 1);
-        expect(session.handshake.contractVersion, '2');
+        expect(session.handshake.contractVersion, kLeonardProtocolVersion);
         expect(session.handshake.extensions.single.namespace, 'core');
         expect(observation.core.nodes, isNotEmpty);
         expect(

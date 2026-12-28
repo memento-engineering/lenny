@@ -19,6 +19,8 @@ import 'package:leonard_agent/src/provider/swift_infer/swift_infer_config.dart';
 import 'package:leonard_agent/src/provider/types.dart' show ToolDescriptor;
 import 'package:leonard_agent/src/trajectory/records.dart'
     show ExtensionManifestRecord, SessionHeader, TurnRecord;
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -72,7 +74,7 @@ class _HandshakeOkThenHangingVmService extends VmService {
       return Future<Response>.value(
         Response.parse(<String, dynamic>{
           'type': 'Response',
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <dynamic>[],
         })!,
       );
@@ -106,7 +108,7 @@ class _HandshakeOkThenTransportRpcErrorVmService extends VmService {
     if (method == 'ext.leonard.core.handshake') {
       return Response.parse(<String, dynamic>{
         'type': 'Response',
-        'protocolVersion': '2',
+        'protocolVersion': kLeonardProtocolVersion,
         'extensions': <dynamic>[],
       })!;
     }

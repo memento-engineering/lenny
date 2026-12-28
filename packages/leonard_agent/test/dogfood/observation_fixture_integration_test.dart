@@ -21,6 +21,8 @@
 library;
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 
 import '../support/leonard_vm_service_fake.dart';
@@ -30,7 +32,7 @@ import '../support/leonard_vm_service_fake.dart';
 // ---------------------------------------------------------------------------
 
 const Map<String, dynamic> _kHandshake = <String, dynamic>{
-  'protocolVersion': '2',
+  'protocolVersion': kLeonardProtocolVersion,
   'extensions': <dynamic>[],
 };
 

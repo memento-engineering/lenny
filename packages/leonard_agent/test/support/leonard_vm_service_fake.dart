@@ -9,7 +9,7 @@
 /// ```dart
 /// final fake = LeonardVmServiceFake(
 ///   handshakeResponse: <String, dynamic>{
-///     'protocolVersion': '2',
+///     'protocolVersion': kLeonardProtocolVersion,
 ///     'extensions': <dynamic>[],
 ///   },
 ///   observationBundle: <String, dynamic>{

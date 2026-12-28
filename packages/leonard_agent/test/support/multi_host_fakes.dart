@@ -11,6 +11,8 @@ library;
 import 'dart:async';
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:vm_service/vm_service.dart';
 
 /// One recorded service-extension call.
@@ -25,7 +27,7 @@ class RecordedCall {
 /// get_stable_observation from canned values.
 class RecordingVmService extends VmService {
   RecordingVmService({
-    String contractVersion = '2',
+    String contractVersion = kLeonardProtocolVersion,
     List<Map<String, dynamic>> extensions = const <Map<String, dynamic>>[],
     List<String> capabilities = const <String>[],
     Map<String, dynamic>? observation,
@@ -75,7 +77,7 @@ class RecordingVmService extends VmService {
     final Response r = Response();
     if (method == 'ext.leonard.core.handshake') {
       r.json = <String, dynamic>{
-        'contractVersion': contractVersion,
+        'protocolVersion': contractVersion,
         'extensions': extensions,
         'capabilities': capabilities,
       };

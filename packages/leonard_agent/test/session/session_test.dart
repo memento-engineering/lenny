@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -48,13 +50,13 @@ VmServiceClient _clientWith(
 }
 
 VmServiceClient _handshakeOnlyClient({
-  String contractVersion = '1.0.0',
+  String contractVersion = kLeonardProtocolVersion,
   List<Map<String, dynamic>> extensions = const <Map<String, dynamic>>[],
 }) {
   return _clientWith((method, iso, args) async {
     if (method == 'ext.leonard.core.handshake') {
       return _resp(<String, dynamic>{
-        'contractVersion': contractVersion,
+        'protocolVersion': contractVersion,
         'extensions': extensions,
       });
     }
@@ -102,7 +104,7 @@ VmServiceClient _largeReplyClient([
 ]) => _clientWith((method, iso, args) async {
   if (method == 'ext.leonard.core.handshake') {
     return _resp(<String, dynamic>{
-      'contractVersion': '2',
+      'protocolVersion': kLeonardProtocolVersion,
       'extensions': <Map<String, dynamic>>[],
     });
   }
@@ -127,7 +129,7 @@ void main() {
 
       await session.start('login', const LeonardConfig());
 
-      expect(session.handshake.contractVersion, equals('1.0.0'));
+      expect(session.handshake.contractVersion, kLeonardProtocolVersion);
       expect(session.handshake.extensions.first.namespace, equals('router'));
 
       final event = await firstEvent.timeout(const Duration(seconds: 1));
@@ -176,7 +178,7 @@ void main() {
         lastArgs = args;
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -226,7 +228,7 @@ void main() {
           calls.add((method: method, isolateId: iso, args: args));
           if (method == 'ext.leonard.core.handshake') {
             return _resp(<String, dynamic>{
-              'contractVersion': '2',
+              'protocolVersion': kLeonardProtocolVersion,
               'extensions': <Map<String, dynamic>>[],
             });
           }
@@ -258,7 +260,7 @@ void main() {
 
         expect(probe['isolate_id'], 'iso-test');
         expect(probe['handshake'], <String, dynamic>{
-          'contractVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[],
         });
         expect(
@@ -321,7 +323,7 @@ void main() {
         _clientWith((method, iso, args) async {
           if (method == 'ext.leonard.core.handshake') {
             return _resp(<String, dynamic>{
-              'contractVersion': '2',
+              'protocolVersion': kLeonardProtocolVersion,
               'extensions': <Map<String, dynamic>>[
                 for (final String ns in <String>['core', 'a', 'b', 'c'])
                   <String, dynamic>{'namespace': ns, 'tools': <String>[]},
@@ -369,7 +371,7 @@ void main() {
         lastArgs = args;
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -456,7 +458,7 @@ void main() {
     test('end emits SessionEnded and disposes the client', () async {
       final fake = _FakeVmService(
         (method, iso, args) async => _resp(<String, dynamic>{
-          'contractVersion': '1.0.0',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[],
         }),
       );

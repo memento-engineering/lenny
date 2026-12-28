@@ -1,3 +1,5 @@
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -12,7 +14,7 @@ void main() {
         IsolateRef(id: 'panel-2', name: 'stale'),
       ],
       handshakeResponse: <String, dynamic>{
-        'protocolVersion': '2',
+        'protocolVersion': kLeonardProtocolVersion,
         'extensions': <dynamic>[],
       },
       observationBundle: <String, dynamic>{
@@ -29,7 +31,7 @@ void main() {
     expect(result['isolate_ids'], <String?>['panel-1', 'panel-2']);
     expect(result['isolate_id'], 'panel-1');
     expect(result['handshake'], <String, dynamic>{
-      'protocolVersion': '2',
+      'protocolVersion': kLeonardProtocolVersion,
       'extensions': <dynamic>[],
     });
     expect(
@@ -46,7 +48,7 @@ void main() {
   test('fails loudly before extension calls when no isolate exists', () async {
     final LeonardVmServiceFake fake = LeonardVmServiceFake(
       handshakeResponse: <String, dynamic>{
-        'protocolVersion': '2',
+        'protocolVersion': kLeonardProtocolVersion,
         'extensions': <dynamic>[],
       },
     );

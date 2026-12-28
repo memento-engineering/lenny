@@ -10,6 +10,49 @@ import 'package:test/test.dart';
 import '../support/multi_host_fakes.dart';
 
 void main() {
+  test(
+    'a host of protocol version 2 stops a two-host session and is named',
+    () async {
+      final MultiHostSession session = MultiHostSession.forTest(
+        <VmServiceClient>[
+          clientOver(
+            RecordingVmService(
+              extensions: <Map<String, dynamic>>[
+                ext('core', <String>['tap']),
+              ],
+            ),
+          ),
+          clientOver(
+            RecordingVmService(
+              contractVersion: '2',
+              extensions: <Map<String, dynamic>>[
+                ext('native', <String>['tap']),
+              ],
+            ),
+          ),
+        ],
+      );
+
+      await expectLater(
+        session.start('goal', const LeonardConfig()),
+        throwsA(
+          isA<ProtocolVersionError>()
+              .having((ProtocolVersionError e) => e.host, 'host', 'host1')
+              .having(
+                (ProtocolVersionError e) => '$e',
+                'text',
+                allOf(
+                  contains('host1'),
+                  contains('version 2'),
+                  contains('version 3'),
+                ),
+              ),
+        ),
+      );
+      expect(() => session.handshake, throwsStateError);
+    },
+  );
+
   group('observe joins on all hosts (AC10)', () {
     test('one policy reaches both hosts; merged reflects both; slow host '
         'gates the turn', () async {
