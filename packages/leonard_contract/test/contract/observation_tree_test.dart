@@ -378,19 +378,13 @@ void main() {
 
     _test('an error no component holds is read as an error and never as the '
         'earlier data', () async {
-      Component watching(_Value<int> value, bool Function() fails) => _Builds(
-        (_) => StateNotifierProvider<_Value<int>, int>.value(
-          value: value,
-          child: _Depends(fails),
-        ),
-      );
       bool fails = false;
       final _Value<int> value = _Value<int>(1);
       final _Host host = _Host(<String, Component Function()>{
-        'top': () => watching(value, () => fails),
+        'top': () => _watching(value, () => fails),
         'beneath': () => Node(
           'beneath',
-          children: <Component>[watching(value, () => fails)],
+          children: <Component>[_watching(value, () => fails)],
         ),
         'other': () => _good,
       });
@@ -405,16 +399,102 @@ void main() {
 
       fails = true;
       value.set(2);
-      expect(host.read(), <String, Object?>{
-        'top': _error('Bad state: no dependencies', 'building _Depends'),
-        'beneath': _error('Bad state: no dependencies', 'building _Depends'),
-        'other': _goodFragment,
-      });
-      expect(host.log, hasLength(2));
+      // The first read has the error of the change. Each after it has that of a
+      // fresh mount, which the component above holds.
+      for (int reads = 1; reads <= 3; reads++) {
+        expect(host.read(), <String, Object?>{
+          'top': _error('Bad state: no dependencies', 'building _Depends'),
+          'beneath': _error('Bad state: no dependencies', 'building _Depends'),
+          'other': _goodFragment,
+        });
+        expect(host.log, hasLength(2 * reads));
+        expect(host.tree.project('beneath'), isNull);
+      }
 
+      // Nothing marks a component: the value is the same.
       fails = false;
       expect(host.read(), shows(2));
-      expect(host.log, hasLength(2));
+      value.set(3);
+      expect(host.read(), shows(3));
+      expect(host.log, hasLength(6));
+    });
+
+    _test('errors no component holds end each with its own cause', () async {
+      final _Value<int> value = _Value<int>(1);
+      bool first = false;
+      bool second = false;
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            Node('one', children: <Component>[_watching(value, () => first)]),
+            _Wrapped(_watching(value, () => second)),
+          ],
+        ),
+      });
+      host.read();
+      final Map<String, Object?> error = _error(
+        'Bad state: no dependencies',
+        'building _Depends',
+      );
+
+      first = second = true;
+      value.set(2);
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read()['a'], error);
+      }
+      first = false;
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read()['a'], error);
+      }
+      second = false;
+      const Map<String, Object?> depends = <String, Object?>{
+        'depends': <String, Object?>{'value': 2},
+      };
+      expect(host.read()['a'], <String, Object?>{'one': depends, ...depends});
+    });
+
+    _test('an error no component holds leaves a part that had failed before it '
+        'an error of that part', () async {
+      final _Counts counts = _Counts();
+      final _Value<int> value = _Value<int>(1);
+      bool fails = false;
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            // Fails at every mount, in the same way and beneath the same types.
+            _watching(_Value<int>(0), () => true),
+            _watching(value, () => fails),
+            _Probe(counts),
+          ],
+        ),
+      });
+      host.read();
+
+      fails = true;
+      value.set(2);
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(
+          host.read()['a'],
+          _error('Bad state: no dependencies', 'building _Depends'),
+        );
+      }
+
+      // The first read mounts it afresh, and the others leave it mounted.
+      fails = false;
+      int? inits;
+      for (int reads = 1; reads <= 3; reads++) {
+        expect(host.read()['a'], <String, Object?>{
+          'error-1': _part(
+            'Bad state: no dependencies',
+            context: startsWith('building _NotifierStateProvider<int>#'),
+          ),
+          'depends': <String, Object?>{'value': 2},
+          'probe': <String, Object?>{'observation': null},
+        });
+        expect(counts.inits, inits ??= counts.inits);
+      }
     });
 
     _test(
@@ -1059,6 +1139,14 @@ class _ProbeState extends State<_Probe> {
     );
   }
 }
+
+/// Shows [value] beneath a component that does not watch it itself.
+Component _watching(_Value<int> value, bool Function() fails) => _Builds(
+  (_) => StateNotifierProvider<_Value<int>, int>.value(
+    value: value,
+    child: _Depends(fails),
+  ),
+);
 
 /// Shows the number it watches. Its `didChangeDependencies`, which no
 /// component above holds when that number changes, throws while [fails] is true.

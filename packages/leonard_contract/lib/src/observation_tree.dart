@@ -83,8 +83,8 @@ final class LeonardBuildOwner extends BuildOwner {
 ///   component afresh, so a [State] in it starts over. That is so for an error
 ///   above the top [Node], for a [Node] with two children of one name, and for
 ///   an error that left the earlier reading standing, such as one of a
-///   `didChangeDependencies`. The fragment of an earlier read is never returned
-///   in its place.
+///   `didChangeDependencies`, for as long as that error comes back in the fresh
+///   mount. The fragment of an earlier read is never returned in its place.
 ///
 /// Every failure is logged with its stack trace, each time it happens. The
 /// other namespaces keep what they have mounted.
@@ -146,6 +146,10 @@ final class ObservationTree {
   // the last read began.
   final Map<String, _Failure> _stale = <String, _Failure>{};
 
+  // The namespaces with an error that no element held, from its report until a
+  // fresh mount goes by without it.
+  final Map<String, _Unheld> _unheld = <String, _Unheld>{};
+
   // The namespaces whose own data the last read returned.
   final Set<String> _shown = <String>{};
 
@@ -175,6 +179,7 @@ final class ObservationTree {
     }
     final Set<String> failedWhole = <String>{
       ..._stale.keys,
+      ..._unheld.keys,
       for (final String namespace in _components.keys)
         if (_standInAtTop(_documents.painterOf(namespace).current) != null)
           namespace,
@@ -195,7 +200,8 @@ final class ObservationTree {
   Map<String, Object?>? _fragmentOf(String namespace) {
     // Asked before the painter: it keeps its earlier reading after a failure
     // of this kind.
-    final _Failure? failure = _sourceFailures[namespace] ?? _stale[namespace];
+    final _Failure? failure =
+        _sourceFailures[namespace] ?? _stale[namespace] ?? _lasting(namespace);
     if (failure != null) return failure.toFragment();
 
     final DataSnapshot? top = _documents.painterOf(namespace).current;
@@ -233,11 +239,7 @@ final class ObservationTree {
   /// it shows no [Node].
   TreeNode? project(String namespace) {
     if (!_shown.contains(namespace)) return null;
-    Element? node;
-    _visitDocuments((String found, Element document) {
-      if (found == namespace) node = _firstNode(document);
-    });
-    return switch (node) {
+    return switch (_firstNode(_documentOf(namespace))) {
       final Element node => _treeNode(node, 'Node'),
       null => null,
     };
@@ -258,13 +260,7 @@ final class ObservationTree {
   // Takes every report of the tree. It never throws: what it threw would leave
   // the frame that is running.
   void _report(TreeErrorDetails details) {
-    if (_staleBy(details) case (
-      final String namespace,
-      final _Failure failure,
-    )) {
-      // The first is the cause of any that follow it.
-      _stale.putIfAbsent(namespace, () => failure);
-    }
+    _noteStale(details);
     final String? namespace = _namespaceOf(details);
     final String text = _describe(details, details.stack);
     if (namespace != null) {
@@ -274,32 +270,104 @@ final class ObservationTree {
     }
   }
 
-  // The namespace whose document kept its earlier reading because of what
-  // [details] reports, and how that is shown. Null for any other report.
+  // Keeps what [details] reports when it left a document at its earlier
+  // reading. Does nothing for any other report.
   //
   // The first element of a report is where the error was caught. It is the
   // document itself when a paint was refused. It is an element beneath one, and
   // the context is not that of a build, when no element held the error: nothing
   // was put in its place then. An error of a dispose names an element that is
   // not mounted any more.
-  (String, _Failure)? _staleBy(TreeErrorDetails details) {
+  void _noteStale(TreeErrorDetails details) {
     final String? first = details.elements.firstOrNull;
-    if (first == null || details.context == 'building $first') return null;
+    if (first == null || details.context == 'building $first') return;
     final String id = first.substring(first.lastIndexOf('#') + 1);
-    (String, _Failure)? found;
     _visitDocuments((String namespace, Element document) {
-      if (found != null || !_holds(document, <String>{id})) return;
-      found = (
-        namespace,
-        _Failure.of(
-          details.exception,
-          document.elementId == id
-              ? _writing(namespace)
-              : _withoutId('building $first'),
-        ),
+      final String? place = _placeOf(id, document);
+      if (place == null) return;
+      final bool refusedPaint = place.isEmpty;
+      final _Failure failure = _Failure.of(
+        details.exception,
+        refusedPaint ? _writing(namespace) : _withoutId('building $first'),
       );
+      // The first is the cause of any that follow it.
+      _stale.putIfAbsent(namespace, () => failure);
+      if (refusedPaint) return;
+      final _Unheld unheld = _unheld[namespace] ??= _Unheld(
+        _failedParts(document),
+      );
+      unheld.failures[place] = failure;
+    });
+  }
+
+  // How an error of [namespace] that no element held is shown after a fresh
+  // mount in which it came back. Null when none did.
+  //
+  // In a mount such an error is held by an element above the place it came
+  // from, as any error is, and a stand-in is put beneath that one. So the error
+  // lasts while a stand-in that was not there before it is above its place.
+  // Left as a failed part it would stay when its cause is over: the element
+  // that holds it need not watch what the failed one did.
+  _Failure? _lasting(String namespace) {
+    final _Unheld? unheld = _unheld[namespace];
+    if (unheld == null) return null;
+    final List<_FailedPart> parts = _failedParts(_documentOf(namespace)!);
+    unheld.before.forEach(parts.remove);
+    _Failure? lasting;
+    unheld.failures.removeWhere((String place, _Failure failure) {
+      for (final _FailedPart part in parts) {
+        if (!place.startsWith('${part.holder}/')) continue;
+        // The first report says best where it came from.
+        lasting ??= part.message == failure.message
+            ? failure
+            : _Failure(part.message, part.context);
+        return false;
+      }
+      return true;
+    });
+    if (unheld.failures.isEmpty) _unheld.remove(namespace);
+    return lasting;
+  }
+
+  // The types from [element] down to the element [id], without that of
+  // [element]: another mount of the same component has the same ones. Empty for
+  // [element] itself, and null when [id] is not in it.
+  static String? _placeOf(String id, Element element, [String place = '']) {
+    if (element.elementId == id) return place;
+    String? found;
+    element.visitChildren((Element child) {
+      found ??= _placeOf(id, child, '$place/${child.component.runtimeType}');
     });
     return found;
+  }
+
+  // Every stand-in that is mounted beneath [document], in order.
+  static List<_FailedPart> _failedParts(Element document) {
+    final List<_FailedPart> parts = <_FailedPart>[];
+    void visit(Element element, String place) {
+      element.visitChildren((Element child) {
+        switch (child.component) {
+          case Node(
+                :final String name,
+                children: [
+                  Field(name: 'message', value: final String message),
+                  Field(name: 'context', value: final String context),
+                ],
+              )
+              when _standInName.hasMatch(name):
+            parts.add((
+              holder: place,
+              message: message,
+              context: _withoutId(context),
+            ));
+          case final Component component:
+            visit(child, '$place/${component.runtimeType}');
+        }
+      });
+    }
+
+    visit(document, '');
+    return parts;
   }
 
   static String _writing(String namespace) =>
@@ -373,6 +441,15 @@ final class ObservationTree {
     return found;
   }
 
+  // The element of the document of [namespace], or null when it has none.
+  Element? _documentOf(String namespace) {
+    Element? found;
+    _visitDocuments((String candidate, Element document) {
+      if (candidate == namespace) found = document;
+    });
+    return found;
+  }
+
   // Calls [visitor] with the element of each namespace's document, in order.
   void _visitDocuments(
     void Function(String namespace, Element document) visitor,
@@ -394,8 +471,8 @@ final class ObservationTree {
 
   // --- The diagnostics projection ---
 
-  static Element? _firstNode(Element element) {
-    if (element.component is Node) return element;
+  static Element? _firstNode(Element? element) {
+    if (element == null || element.component is Node) return element;
     Element? found;
     element.visitChildren((Element child) => found ??= _firstNode(child));
     return found;
@@ -500,6 +577,22 @@ final class _Failure {
   Map<String, Object?> toFragment() => <String, Object?>{
     'error': <String, Object?>{'message': message, 'context': context},
   };
+}
+
+/// A stand-in that is mounted: the place of the element that holds it, and what
+/// it says, without the id of an element.
+typedef _FailedPart = ({String holder, String message, String context});
+
+/// The errors of one namespace that no element held.
+final class _Unheld {
+  _Unheld(this.before);
+
+  /// The parts that had failed when the first of them was reported. They are
+  /// none of its doing.
+  final List<_FailedPart> before;
+
+  /// The last error of each place it came from.
+  final Map<String, _Failure> failures = <String, _Failure>{};
 }
 
 /// The documents of a tree, one for each namespace.
