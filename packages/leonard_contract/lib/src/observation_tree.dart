@@ -143,12 +143,16 @@ final class ObservationTree {
   final Map<String, _Failure> _sourceFailures = <String, _Failure>{};
 
   // The namespaces whose document kept its earlier reading, by a report since
-  // the last read began.
+  // the last read began, and those in which such an error came back.
   final Map<String, _Failure> _stale = <String, _Failure>{};
 
-  // The namespaces with an error that no element held, from its report until a
-  // fresh mount goes by without it.
-  final Map<String, _Unheld> _unheld = <String, _Unheld>{};
+  // The errors of each namespace that no element held, from the report until a
+  // read finds the place it came from without it.
+  final Map<String, List<_Unheld>> _unheld = <String, List<_Unheld>>{};
+
+  // What the elements that hold an error reported since the last read began, by
+  // the id of the element.
+  final Map<String, _Failure> _held = <String, _Failure>{};
 
   // The namespaces whose own data the last read returned.
   final Set<String> _shown = <String>{};
@@ -179,12 +183,12 @@ final class ObservationTree {
     }
     final Set<String> failedWhole = <String>{
       ..._stale.keys,
-      ..._unheld.keys,
       for (final String namespace in _components.keys)
         if (_standInAtTop(_documents.painterOf(namespace).current) != null)
           namespace,
     };
     _stale.clear();
+    _held.clear();
     _shown.clear();
     if (failedWhole.isNotEmpty) _documents.remount(failedWhole);
     _clock.tick();
@@ -260,7 +264,7 @@ final class ObservationTree {
   // Takes every report of the tree. It never throws: what it threw would leave
   // the frame that is running.
   void _report(TreeErrorDetails details) {
-    _noteStale(details);
+    _note(details);
     final String? namespace = _namespaceOf(details);
     final String text = _describe(details, details.stack);
     if (namespace != null) {
@@ -271,21 +275,26 @@ final class ObservationTree {
   }
 
   // Keeps what [details] reports when it left a document at its earlier
-  // reading. Does nothing for any other report.
+  // reading, and what an element reports that holds an error. Does nothing for
+  // any other report.
   //
   // The first element of a report is where the error was caught. It is the
   // document itself when a paint was refused. It is an element beneath one, and
   // the context is not that of a build, when no element held the error: nothing
   // was put in its place then. An error of a dispose names an element that is
   // not mounted any more.
-  void _noteStale(TreeErrorDetails details) {
+  void _note(TreeErrorDetails details) {
     final String? first = details.elements.firstOrNull;
-    if (first == null || details.context == 'building $first') return;
+    if (first == null) return;
     final String id = first.substring(first.lastIndexOf('#') + 1);
+    if (details.context == 'building $first') {
+      _held[id] = _Failure.of(details.exception, _withoutId('building $first'));
+      return;
+    }
     _visitDocuments((String namespace, Element document) {
-      final String? place = _placeOf(id, document);
-      if (place == null) return;
-      final bool refusedPaint = place.isEmpty;
+      final ({_Place place, int holder})? found = _placeOf(id, document);
+      if (found == null) return;
+      final bool refusedPaint = found.place.isEmpty;
       final _Failure failure = _Failure.of(
         details.exception,
         refusedPaint ? _writing(namespace) : _withoutId('building $first'),
@@ -293,59 +302,71 @@ final class ObservationTree {
       // The first is the cause of any that follow it.
       _stale.putIfAbsent(namespace, () => failure);
       if (refusedPaint) return;
-      final _Unheld unheld = _unheld[namespace] ??= _Unheld(
-        _failedParts(document),
-      );
-      unheld.failures[place] = failure;
+      (_unheld[namespace] ??= <_Unheld>[])
+        ..removeWhere((_Unheld unheld) => unheld.isAt(found.place))
+        ..add(_Unheld(found.place, found.holder, failure));
     });
   }
 
   // How an error of [namespace] that no element held is shown after a fresh
   // mount in which it came back. Null when none did.
   //
-  // In a mount such an error is held by an element above the place it came
-  // from, as any error is, and a stand-in is put beneath that one. So the error
-  // lasts while a stand-in that was not there before it is above its place.
+  // In a mount such an error is held by the nearest element above its place
+  // that holds errors, as any error is, and a stand-in is put beneath that one.
   // Left as a failed part it would stay when its cause is over: the element
   // that holds it need not watch what the failed one did.
+  //
+  // A stand-in further up is that of another failure, and is left as the failed
+  // part it is. It hides the place, so whether the error is over is not known
+  // before that part is back.
   _Failure? _lasting(String namespace) {
-    final _Unheld? unheld = _unheld[namespace];
+    final List<_Unheld>? unheld = _unheld[namespace];
     if (unheld == null) return null;
-    final List<_FailedPart> parts = _failedParts(_documentOf(namespace)!);
-    unheld.before.forEach(parts.remove);
+    final Map<_Place, _Failure> parts = _failedParts(_documentOf(namespace)!);
     _Failure? lasting;
-    unheld.failures.removeWhere((String place, _Failure failure) {
-      for (final _FailedPart part in parts) {
-        if (!place.startsWith('${part.holder}/')) continue;
-        // The first report says best where it came from.
-        lasting ??= part.message == failure.message
-            ? failure
-            : _Failure(part.message, part.context);
+    unheld.removeWhere((_Unheld error) {
+      for (final MapEntry<_Place, _Failure>(key: holder, value: failure)
+          in parts.entries) {
+        if (!error.isBeneath(holder)) continue;
+        if (holder.length >= error.holder) {
+          // The first report says best where it came from.
+          lasting ??= failure.message == error.failure.message
+              ? error.failure
+              : failure;
+        }
         return false;
       }
       return true;
     });
-    if (unheld.failures.isEmpty) _unheld.remove(namespace);
+    if (unheld.isEmpty) _unheld.remove(namespace);
+    if (lasting case final _Failure failure) _stale[namespace] = failure;
     return lasting;
   }
 
-  // The types from [element] down to the element [id], without that of
-  // [element]: another mount of the same component has the same ones. Empty for
-  // [element] itself, and null when [id] is not in it.
-  static String? _placeOf(String id, Element element, [String place = '']) {
-    if (element.elementId == id) return place;
-    String? found;
-    element.visitChildren((Element child) {
-      found ??= _placeOf(id, child, '$place/${child.component.runtimeType}');
+  // The place of the element [id] beneath [element], and the length of that of
+  // the nearest element above it that is sure to hold an error. The place is
+  // empty for [element] itself. Null when [id] is not in it.
+  static ({_Place place, int holder})? _placeOf(
+    String id,
+    Element element, [
+    _Place place = const <_Step>[],
+    int holder = 0,
+  ]) {
+    if (element.elementId == id) return (place: place, holder: holder);
+    final int next = element is BuildableElement ? place.length : holder;
+    ({_Place place, int holder})? found;
+    _visitSteps(element, (Element child, _Step step) {
+      found ??= _placeOf(id, child, <_Step>[...place, step], next);
     });
     return found;
   }
 
-  // Every stand-in that is mounted beneath [document], in order.
-  static List<_FailedPart> _failedParts(Element document) {
-    final List<_FailedPart> parts = <_FailedPart>[];
-    void visit(Element element, String place) {
-      element.visitChildren((Element child) {
+  // What each stand-in that is mounted beneath [document] says, by the place of
+  // the element that holds it.
+  Map<_Place, _Failure> _failedParts(Element document) {
+    final Map<_Place, _Failure> parts = <_Place, _Failure>{};
+    void visit(Element element, _Place place) {
+      _visitSteps(element, (Element child, _Step step) {
         switch (child.component) {
           case Node(
                 :final String name,
@@ -355,19 +376,35 @@ final class ObservationTree {
                 ],
               )
               when _standInName.hasMatch(name):
-            parts.add((
-              holder: place,
-              message: message,
-              context: _withoutId(context),
-            ));
-          case final Component component:
-            visit(child, '$place/${component.runtimeType}');
+            // Its report has the text as it was thrown. The stand-in may not.
+            parts[place] =
+                _held[element.elementId] ??
+                _Failure(message, _withoutId(context));
+          default:
+            visit(child, <_Step>[...place, step]);
         }
       });
     }
 
-    visit(document, '');
+    visit(document, const <_Step>[]);
     return parts;
+  }
+
+  // Calls [visitor] with each child of [element] and the step that leads to it.
+  static void _visitSteps(
+    Element element,
+    void Function(Element child, _Step step) visitor,
+  ) {
+    final Map<(Type, Key?), int> counts = <(Type, Key?), int>{};
+    element.visitChildren((Element child) {
+      final (Type, Key?) kind = (
+        child.component.runtimeType,
+        child.component.key,
+      );
+      final int before = counts[kind] ?? 0;
+      counts[kind] = before + 1;
+      visitor(child, (type: kind.$1, key: kind.$2, before: before));
+    });
   }
 
   static String _writing(String namespace) =>
@@ -579,20 +616,40 @@ final class _Failure {
   };
 }
 
-/// A stand-in that is mounted: the place of the element that holds it, and what
-/// it says, without the id of an element.
-typedef _FailedPart = ({String holder, String message, String context});
+/// The way from a document down to an element beneath it. Another mount of the
+/// same component has the same one, so it tells a part from another of its type.
+typedef _Place = List<_Step>;
 
-/// The errors of one namespace that no element held.
+/// A child by its type, its key and how many children before it have the same of
+/// both. So one with no key is known by its position, and one with a key also
+/// after it moved.
+typedef _Step = ({Type type, Key? key, int before});
+
+/// An error that no element held.
 final class _Unheld {
-  _Unheld(this.before);
+  const _Unheld(this.place, this.holder, this.failure);
 
-  /// The parts that had failed when the first of them was reported. They are
-  /// none of its doing.
-  final List<_FailedPart> before;
+  /// Where it came from.
+  final _Place place;
 
-  /// The last error of each place it came from.
-  final Map<String, _Failure> failures = <String, _Failure>{};
+  /// The length of the place of the nearest element above that holds an error
+  /// in a mount.
+  final int holder;
+
+  /// What was reported.
+  final _Failure failure;
+
+  bool isAt(_Place other) => other.length == place.length && _startsWith(other);
+
+  bool isBeneath(_Place other) =>
+      other.length < place.length && _startsWith(other);
+
+  bool _startsWith(_Place other) {
+    for (int i = 0; i < other.length; i++) {
+      if (other[i] != place[i]) return false;
+    }
+    return true;
+  }
 }
 
 /// The documents of a tree, one for each namespace.

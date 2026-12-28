@@ -497,6 +497,211 @@ void main() {
       }
     });
 
+    _test('an error no component holds ends with its cause also when a part '
+        'like it that had failed before recovers first', () async {
+      final _Counts counts = _Counts();
+      final _Value<int> value = _Value<int>(1);
+      bool first = true;
+      bool second = false;
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            _watching(_Value<int>(0), () => first, name: 'first'),
+            _watching(value, () => second, name: 'second'),
+            _Probe(counts),
+          ],
+        ),
+      });
+      host.read();
+      final Map<String, Object?> error = _error(
+        'Bad state: no dependencies',
+        'building _Depends',
+      );
+
+      second = true;
+      value.set(2);
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read()['a'], error);
+      }
+      first = false;
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read()['a'], error);
+      }
+
+      // Nothing marks the part: the value is the same.
+      second = false;
+      int? inits;
+      for (int reads = 1; reads <= 3; reads++) {
+        expect(host.read()['a'], <String, Object?>{
+          'first': <String, Object?>{'value': 0},
+          'second': <String, Object?>{'value': 2},
+          'probe': <String, Object?>{'observation': null},
+        });
+        expect(counts.inits, inits ??= counts.inits);
+      }
+    });
+
+    _test('an error no component holds is over when only a part like it '
+        'fails', () async {
+      final _Counts counts = _Counts();
+      final _Value<int> value = _Value<int>(1);
+      bool first = false;
+      bool second = false;
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            _watching(_Value<int>(0), () => first, name: 'first'),
+            _watching(value, () => second, name: 'second'),
+            _Probe(counts),
+          ],
+        ),
+      });
+      host.read();
+      second = true;
+      value.set(2);
+      expect(
+        host.read()['a'],
+        _error('Bad state: no dependencies', 'building _Depends'),
+      );
+
+      second = false;
+      first = true;
+      int? inits;
+      for (int reads = 1; reads <= 3; reads++) {
+        expect(host.read()['a'], <String, Object?>{
+          'error-1': _part(
+            'Bad state: no dependencies',
+            context: startsWith('building _NotifierStateProvider<int>#'),
+          ),
+          'second': <String, Object?>{'value': 2},
+          'probe': <String, Object?>{'observation': null},
+        });
+        expect(counts.inits, inits ??= counts.inits);
+      }
+    });
+
+    _test('an error no component holds is known by the key of its part when '
+        'that part moves', () async {
+      final _Value<int> value = _Value<int>(1);
+      final Set<String> failing = <String>{};
+      List<String> names = <String>['x', 'y'];
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _Builds(
+          (_) => Node(
+            'a',
+            children: <Component>[
+              for (final String name in names)
+                _Wrapped(
+                  _watching(value, () => failing.contains(name), name: name),
+                  key: ValueKey<String>(name),
+                ),
+            ],
+          ),
+        ),
+      });
+      host.read();
+      final Map<String, Object?> error = _error(
+        'Bad state: no dependencies',
+        'building _Depends',
+      );
+
+      failing.add('x');
+      value.set(2);
+      expect(host.read()['a'], error);
+      names = <String>['w', 'y', 'x'];
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read()['a'], error);
+      }
+      failing.clear();
+      expect(host.read()['a'], <String, Object?>{
+        for (final String name in names) name: <String, Object?>{'value': 2},
+      });
+    });
+
+    _test('an error no component holds waits while a part around it fails by '
+        'itself', () async {
+      final _Counts counts = _Counts();
+      final _Value<int> value = _Value<int>(1);
+      final _Value<bool> around = _Value<bool>(false);
+      bool fails = false;
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            _Shows<bool>(
+              around,
+              (bool broken) => broken
+                  ? throw StateError('no part')
+                  : _watching(value, () => fails),
+            ),
+            _Probe(counts),
+          ],
+        ),
+      });
+      host.read();
+      final Map<String, Object?> error = _error(
+        'Bad state: no dependencies',
+        'building _Depends',
+      );
+
+      fails = true;
+      value.set(2);
+      expect(host.read()['a'], error);
+
+      // Only the part around it fails now, so the rest stays.
+      around.set(true);
+      int? inits;
+      for (int reads = 1; reads <= 3; reads++) {
+        expect(host.read()['a'], <String, Object?>{
+          'error-1': _part(
+            'Bad state: no part',
+            context: startsWith('building _ShowsValue<bool>#'),
+          ),
+          'probe': <String, Object?>{'observation': null},
+        });
+        expect(counts.inits, inits ??= counts.inits);
+      }
+
+      // That part is back, and what is in it fails still.
+      around.set(false);
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read()['a'], error);
+      }
+      fails = false;
+      expect(host.read()['a'], <String, Object?>{
+        'depends': <String, Object?>{'value': 2},
+        'probe': <String, Object?>{'observation': null},
+      });
+    });
+
+    for (final (Object thrown, String message) in <(Object, String)>[
+      (StateError('a\tb\nmore'), 'Bad state: a\tb'),
+      (const _Empty(), '_Empty'),
+      (_Mute(), '_Mute'),
+    ]) {
+      _test('an error no component holds is the same from read to read, with '
+          'the message ${jsonEncode(message)}', () async {
+        final _Value<int> value = _Value<int>(1);
+        bool fails = false;
+        final _Host host = _Host(<String, Component Function()>{
+          'a': () => Node(
+            'a',
+            children: <Component>[
+              _watching(value, () => fails, throws: thrown),
+            ],
+          ),
+        });
+        host.read();
+        fails = true;
+        value.set(2);
+        for (int reads = 1; reads <= 3; reads++) {
+          expect(host.read()['a'], _error(message, 'building _Depends'));
+        }
+      });
+    }
+
     _test(
       'two children of one name are read as an error while the fault lasts',
       () => _expectRefusedPaint(
@@ -1080,7 +1285,7 @@ class _Counts {
 }
 
 class _Wrapped extends StatelessComponent {
-  const _Wrapped(this.child);
+  const _Wrapped(this.child, {super.key});
 
   final Component child;
 
@@ -1140,20 +1345,29 @@ class _ProbeState extends State<_Probe> {
   }
 }
 
-/// Shows [value] beneath a component that does not watch it itself.
-Component _watching(_Value<int> value, bool Function() fails) => _Builds(
+/// Shows [value] in a [Node] called [name], beneath a component that does not
+/// watch it itself.
+Component _watching(
+  _Value<int> value,
+  bool Function() fails, {
+  String name = 'depends',
+  Object? throws,
+}) => _Builds(
   (_) => StateNotifierProvider<_Value<int>, int>.value(
     value: value,
-    child: _Depends(fails),
+    child: _Depends(fails, name, throws ?? StateError('no dependencies')),
   ),
 );
 
 /// Shows the number it watches. Its `didChangeDependencies`, which no
-/// component above holds when that number changes, throws while [fails] is true.
+/// component above holds when that number changes, throws [error] while [fails]
+/// is true.
 class _Depends extends StatefulComponent {
-  const _Depends(this.fails);
+  const _Depends(this.fails, this.name, this.error);
 
   final bool Function() fails;
+  final String name;
+  final Object error;
 
   @override
   State<_Depends> createState() => _DependsState();
@@ -1163,12 +1377,12 @@ class _DependsState extends State<_Depends> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (component.fails()) throw StateError('no dependencies');
+    if (component.fails()) throw component.error;
   }
 
   @override
   Component build(BuildContext context) => Node(
-    'depends',
+    component.name,
     children: <Component>[Field('value', context.watch<int>())],
   );
 }
