@@ -74,6 +74,55 @@ void main() {
       },
     );
 
+    _test(
+      'a change builds nothing before the next read, which builds it once',
+      () async {
+        int builds = 0;
+        final _Value<int> value = _Value<int>(1);
+        final _Host host = _Host(<String, Component Function()>{
+          'a': () => _Shows(value, (int value) {
+            builds++;
+            return _count(value);
+          }),
+        });
+        expect(host.read()['a'], <String, Object?>{'count': 1});
+        expect(builds, 1);
+
+        value.set(2);
+        await pumpEventQueue();
+        expect(builds, 1);
+
+        expect(host.read()['a'], <String, Object?>{'count': 2});
+        expect(builds, 2);
+        expect(host.log, isEmpty);
+      },
+    );
+
+    _test(
+      'ten changes between two reads build once, at the second read',
+      () async {
+        int builds = 0;
+        final _Value<int> value = _Value<int>(1);
+        final _Host host = _Host(<String, Component Function()>{
+          'a': () => _Shows(value, (int value) {
+            builds++;
+            return _count(value);
+          }),
+        });
+        host.read();
+
+        for (int count = 2; count <= 11; count++) {
+          value.set(count);
+          // With frames enabled each would be built here.
+          await pumpEventQueue();
+        }
+        expect(builds, 1);
+
+        expect(host.read()['a'], <String, Object?>{'count': 11});
+        expect(builds, 2);
+      },
+    );
+
     _test('a State that is disposed with the tree is disposed once', () async {
       final _Counts counts = _Counts();
       final _Host host = _Host(<String, Component Function()>{
@@ -904,13 +953,15 @@ void main() {
       expect(host.log.last, startsWith('perception of bad failed: '));
     });
 
-    _test('a failure between two reads that is over by the second is in the '
-        'second', () async {
+    _test('a failure between two reads that is over by the second is not '
+        'seen', () async {
+      final _Counts counts = _Counts();
       final _Value<bool> fails = _Value<bool>(false);
       final _Host host = _Host(<String, Component Function()>{
         'a': () => _Shows(
           fails,
           (bool fails) => fails ? throw StateError('boom') : _good,
+          counts: counts,
         ),
         'other': () => _good,
       });
@@ -918,14 +969,16 @@ void main() {
 
       fails.set(true);
       await pumpEventQueue();
-      expect(host.log.single, startsWith('perception of a failed: '));
+      expect(host.log, isEmpty);
 
       fails.set(false);
       expect(host.read(), <String, Object?>{
         'a': _goodFragment,
         'other': _goodFragment,
       });
-      expect(host.log, hasLength(1));
+      expect(host.log, isEmpty);
+      expect(counts.inits, 1);
+      expect(counts.disposals, 0);
     });
 
     _test('a NaN is read as an error and its State stays', () async {
@@ -1371,11 +1424,11 @@ void main() {
       shown.set(_good);
       expectChanges(<Map<String, Object?>>[remove, add(_goodFragment)]);
 
-      // A failure that is over by the next read has mounted it afresh.
+      // A failure that is over by the next read was never built.
       shown.set(_Builds((_) => throw StateError('between')));
       await pumpEventQueue();
       shown.set(_good);
-      expectChanges(<Map<String, Object?>>[remove, add(_goodFragment)]);
+      expectChanges(<Map<String, Object?>>[]);
 
       // The top is another one, or has another name.
       shown.set(const Node('new', children: <Component>[Field('ok', false)]));
