@@ -883,6 +883,39 @@ void main() {
     });
   });
 
+  test('a snapshot that arrives on watch() is shown at the next '
+      'observation', () async {
+    final FakeNativeBackend fake = _fake();
+    final NativeExtension ext = await _initialized(fake);
+    addTearDown(ext.dispose);
+
+    final ObservationTree tree = _tree(ext);
+    expect(tree.read()['native'], containsPair('node_count', 3));
+
+    // No tool call and no refresh: the stream alone brings the new screen.
+    fake.pushSnapshot(
+      const NativeSnapshot(
+        platform: 'ios',
+        nodes: <NativeNode>[
+          NativeNode(
+            id: 1,
+            role: 'text',
+            label: 'Welcome',
+            rect: <int>[0, 0, 1, 1],
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final Map<String, Object?> shown = tree.read()['native']!;
+    expect(shown['node_count'], 1);
+    expect(
+      ((shown['elements']! as List<Object?>).single! as Map)['label'],
+      'Welcome',
+    );
+  });
+
   test('watch() resilience: a stream error does not crash the host and keeps '
       'the last-good snapshot', () async {
     final FakeNativeBackend fake = _fake();

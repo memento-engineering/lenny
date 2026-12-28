@@ -229,4 +229,16 @@ void main() {
 
     expect(view.painter.current, isNotNull);
   });
+
+  test('no provider above it shows nothing', () {
+    final ChangePainter painter = ChangePainter();
+    final TreeBinding binding = TreeBinding();
+    addTearDown(binding.dispose);
+    binding.attachRoot(
+      Document(painter: painter, child: const NativePerception()),
+    );
+    binding.pump();
+
+    expect(painter.current, isNull);
+  });
 }
