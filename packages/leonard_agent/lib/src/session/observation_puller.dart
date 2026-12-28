@@ -66,8 +66,9 @@ class ObservationPuller {
   List<String> namespaces = const <String>[];
 
   /// What the next [pull] starts from, or null when it asks for the whole.
-  /// Replaced whole and never changed in place, because an observation that was
-  /// handed on shares maps with it.
+  /// Replaced whole and never changed in place, because a pull that still waits
+  /// for its reply may start from it. No observation that was handed on shares
+  /// a map or a list with it.
   _Held? _held;
 
   /// Issues one `get_stable_observation` call and returns the raw response
@@ -90,7 +91,8 @@ class ObservationPuller {
   /// Throws [ObservationEnvelopeError] when the second reply cannot be used
   /// either, and when a reply has neither member. When the first call itself
   /// throws, as for a lost reply, what is held stays as it was, so the next
-  /// pull names the same revision.
+  /// pull names the same revision. When the second call throws, nothing is
+  /// held, so the next pull asks for the whole document.
   ///
   /// The top-level `type` belongs to the transport and is deliberately ignored
   /// because DWDS rewrites it.
@@ -129,13 +131,18 @@ class ObservationPuller {
     _held = revision is String
         ? (revision: revision, document: document)
         : null;
-    return Observation.fromWire(
-      cutObservation(
-        <String, dynamic>{...value, 'document': document},
-        namespaces: namespaces,
-        coreBudgetBytes: coreBudgetBytes,
-      ),
+    final Map<String, dynamic> cut = cutObservation(
+      <String, dynamic>{...value, 'document': document},
+      namespaces: namespaces,
+      coreBudgetBytes: coreBudgetBytes,
     );
+    return Observation.fromWire(<String, dynamic>{
+      ...cut,
+      // A patch with no operations gives a copy. Without it the typed fragments
+      // would share nested maps and lists with the held document, and a caller
+      // that edits an observation would edit what the next changes apply to.
+      'document': applyJsonPatch(cut['document'], const <Object?>[]),
+    });
   }
 
   /// [since] goes out as the bare string: the host compares it as it comes.

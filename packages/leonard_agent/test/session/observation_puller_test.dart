@@ -999,6 +999,76 @@ void main() {
       },
     );
 
+    test('holds a document that no caller can change through an '
+        'observation', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole(
+          'r-1',
+          document: <String, dynamic>{
+            'router': <String, dynamic>{
+              'path': '/home',
+              'stack': <Object>[
+                <String, dynamic>{'name': '/'},
+              ],
+            },
+          },
+        ),
+        _changes('r-2', base: 'r-1', changes: _goTo('/a')),
+        _changes('r-3', base: 'r-2', changes: _goTo('/b')),
+      ]);
+
+      // The first observation comes from a whole reply, the second from
+      // changes. An edit of either stays in that one observation.
+      for (final String path in <String>['/home', '/a', '/b']) {
+        final Observation observation = await host.puller.pull();
+        final List<dynamic> stack =
+            observation.extensions['router']!.data['stack'] as List<dynamic>;
+        expect(_pathOf(observation), path);
+        expect(stack, <Object>[
+          <String, dynamic>{'name': '/'},
+        ], reason: path);
+
+        (stack.single as Map<String, dynamic>)['name'] = 'edited';
+        stack.add('edited');
+      }
+      expect(host.sinces, <Object?>[null, 'r-1', 'r-2']);
+    });
+
+    test('throws at once for a reply with neither member and keeps what it '
+        'holds', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        <String, dynamic>{'revision': 'r-2'},
+        _changes('r-3', base: 'r-1', changes: _goTo('/a')),
+      ]);
+
+      await host.puller.pull();
+      await expectLater(
+        host.puller.pull(),
+        throwsA(isA<ObservationEnvelopeError>()),
+      );
+      expect(host.sinces, <Object?>[null, 'r-1']);
+
+      expect(_pathOf(await host.puller.pull()), '/a');
+      expect(host.sinces, <Object?>[null, 'r-1', 'r-1']);
+    });
+
+    test('holds nothing after the second call of a pull threw', () async {
+      final _ScriptedHost host = _ScriptedHost(<Object>[
+        _whole('r-1'),
+        _changes('r-3', base: 'r-2'),
+        Exception('the reply was lost'),
+        _whole('r-4'),
+      ]);
+
+      await host.puller.pull();
+      await expectLater(host.puller.pull(), throwsException);
+      expect(host.sinces, <Object?>[null, 'r-1', null]);
+
+      expect(_pathOf(await host.puller.pull()), '/home');
+      expect(host.sinces, <Object?>[null, 'r-1', null, null]);
+    });
+
     test('sends no since after a reply that names no revision', () async {
       final _ScriptedHost host = _ScriptedHost(<Object>[
         _bundle(),
