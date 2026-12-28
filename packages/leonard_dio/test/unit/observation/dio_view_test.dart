@@ -184,6 +184,26 @@ void main() {
     expect(h.reports, isEmpty);
   });
 
+  test('the estimate of a request in flight stops at 100 ms once it has taken '
+      '600 ms', () async {
+    final _Harness h = await _Harness.create();
+    h.start('/slow');
+    int estimate() => h.shown('in_flight').single['est_remaining_ms']! as int;
+
+    h.wait(599);
+    h.observe();
+    expect(estimate(), 1);
+
+    h.wait(1);
+    h.observe();
+    expect(estimate(), 100);
+
+    h.wait(5000);
+    h.observe();
+    expect(estimate(), 100);
+    expect(h.reports, isEmpty);
+  });
+
   test(
     'a request that completes leaves one list and joins the other',
     () async {
