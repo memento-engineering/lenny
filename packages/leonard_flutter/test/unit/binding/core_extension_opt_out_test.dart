@@ -95,20 +95,18 @@ void main() {
         (jsonDecode(body) as Map<String, Object?>)['value']!
             as Map<String, Object?>;
 
-    expect(obs.keys, <String>[
-      'semantics',
-      'route_layers',
-      'errors',
-      'stability',
-      'extensions',
-    ]);
-    expect(obs['semantics'], isA<List<Object?>>());
-    expect(obs['route_layers'], isA<List<Object?>>());
+    expect(obs.keys, <String>['document', 'stability']);
+    final Map<String, Object?> document =
+        obs['document']! as Map<String, Object?>;
+    expect(document.keys, <String>['core']);
+    final Map<String, Object?> core = document['core']! as Map<String, Object?>;
+    expect(core.keys, <String>['semantics', 'route_layers', 'errors']);
+    expect(core['semantics'], isA<List<Object?>>());
+    expect(core['route_layers'], isA<List<Object?>>());
     expect(
-      ((obs['errors']! as List<Object?>).single!
+      ((core['errors']! as List<Object?>).single!
           as Map<String, Object?>)['message'],
       'an error in the ring',
     );
-    expect(obs['extensions'], isEmpty);
   });
 }

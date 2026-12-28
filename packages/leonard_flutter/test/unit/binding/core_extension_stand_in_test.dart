@@ -30,13 +30,14 @@ void main() {
         (jsonDecode(body) as Map<String, Object?>)['value']!
             as Map<String, Object?>;
 
-    expect(obs.keys, <String>[
+    expect(obs.keys, <String>['document', 'stability']);
+    final Map<String, Object?> document =
+        obs['document']! as Map<String, Object?>;
+    expect(document.keys, <String>['core']);
+    expect((document['core']! as Map<String, Object?>).keys, <String>[
       'semantics',
       'route_layers',
       'errors',
-      'stability',
-      'extensions',
     ]);
-    expect(obs['extensions'], isNot(contains('core')));
   });
 }

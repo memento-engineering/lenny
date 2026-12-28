@@ -24,6 +24,7 @@ class TrackedRequest {
 /// Snapshot of a Dio request that has completed (success or error).
 class CompletedRequest {
   CompletedRequest({
+    required this.number,
     required this.id,
     required this.method,
     required this.host,
@@ -31,6 +32,13 @@ class CompletedRequest {
     required this.durationMs,
     this.status,
   });
+
+  /// Which completion this is, counted up by the tracker. It is the identity of
+  /// this entry in the list and is shown nowhere.
+  ///
+  /// The [id] cannot be that identity: a request that is sent again completes
+  /// again under the same id.
+  final int number;
 
   final String id;
   final String method;

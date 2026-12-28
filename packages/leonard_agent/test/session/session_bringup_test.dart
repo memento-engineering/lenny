@@ -4,6 +4,8 @@ library;
 import 'dart:async';
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -20,7 +22,7 @@ class _FakeVm extends VmService {
     if (method == 'ext.leonard.core.handshake') {
       return Response.parse(<String, dynamic>{
         'type': 'exploration.HandshakeResult',
-        'contractVersion': '0.1',
+        'protocolVersion': kLeonardProtocolVersion,
         'extensions': <dynamic>[
           <String, dynamic>{
             'namespace': 'router',
@@ -66,7 +68,10 @@ void main() {
     expect(result.header.harnessVersion, '0.0.0');
     expect(result.header.extensions, hasLength(1));
     expect(result.header.extensions.first.namespace, 'router');
-    expect(result.header.extensions.first.contractVersion, '0.1');
+    expect(
+      result.header.extensions.first.contractVersion,
+      kLeonardProtocolVersion,
+    );
     expect(result.header.config['extra_key'], 42);
     expect(result.host, isA<DefaultLoopHost>());
   });

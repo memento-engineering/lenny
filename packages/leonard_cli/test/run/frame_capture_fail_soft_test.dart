@@ -445,7 +445,7 @@ Future<void> main() async {
 
   developer.registerExtension('ext.leonard.core.handshake', (_, __) async {
     return developer.ServiceExtensionResponse.result(jsonEncode({
-      'protocolVersion': '2',
+      'protocolVersion': '3',
       'bindingType': 'FrameCaptureTestCore',
       'extensions': [
         {'namespace': 'core', 'tools': ['wait', 'done']},
@@ -462,9 +462,13 @@ Future<void> main() async {
       return developer.ServiceExtensionResponse.result(jsonEncode({
         'type': 'Observation',
         'value': {
-          'semantics': [],
-          'routes': [],
-          'errors': [],
+          'document': {
+            'core': {
+              'semantics': [],
+              'route_layers': [],
+              'errors': [],
+            },
+          },
           'stability': {
             'policy': 'action-relative',
             'terminated_by': 'idle',
@@ -472,7 +476,6 @@ Future<void> main() async {
             'framework_busy': false,
             'extensions_busy': [],
           },
-          'extensions': {},
           'screenshot_png_b64': screenshots[index],
         },
       }));

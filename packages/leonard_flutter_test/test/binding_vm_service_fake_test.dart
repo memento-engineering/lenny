@@ -177,17 +177,21 @@ void main() {
     test('returns fixture body wrapped in Observation envelope when '
         'fixture is supplied', () async {
       final Map<String, dynamic> body = <String, dynamic>{
-        'core': <String, dynamic>{
-          'routeStack': <String>['login'],
-          'nodes': <String, dynamic>{
-            'n1': <String, dynamic>{
-              'id': 'n1',
-              'label': 'Email',
-              'rect': <double>[0, 0, 100, 40],
-            },
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'semantics': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 1,
+                'label': 'Email',
+                'rect': <int>[0, 0, 100, 40],
+              },
+            ],
+            'route_layers': <Map<String, dynamic>>[
+              <String, dynamic>{'node': 1, 'name': 'login'},
+            ],
+            'errors': <dynamic>[],
           },
         },
-        'extensions': <String, dynamic>{},
         'stability': <String, dynamic>{'policy': 'action_relative'},
       };
       final _FakeFixture fixture = _FakeFixture(body);
@@ -215,8 +219,12 @@ void main() {
       tap.invoked = false;
       tap.lastArgs = null;
       final _FakeFixture fixture = _FakeFixture(<String, dynamic>{
-        'core': <String, dynamic>{
-          'routeStack': <String>['login'],
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'route_layers': <Map<String, dynamic>>[
+              <String, dynamic>{'node': 1, 'name': 'login'},
+            ],
+          },
         },
       });
       final BindingVmServiceFake fixtureFake = BindingVmServiceFake(
@@ -256,18 +264,12 @@ void main() {
       expect(envelope['type'], 'Observation');
       expect(envelope.containsKey('value'), isTrue);
       // The real binding's empty-tree response: the fixture body's
-      // 'login' route stack must NOT appear here. We assert the
+      // 'login' route layer must NOT appear here. We assert the
       // observation came from the binding, not from a leaked fixture.
-      final Map<String, dynamic> bundle = (envelope['value'] as Map)
-          .cast<String, dynamic>();
-      final Map<String, dynamic>? core = (bundle['core'] as Map?)
-          ?.cast<String, dynamic>();
-      final Object? routeStack = core?['routeStack'];
-      // The binding's empty-tree response either omits routeStack or
-      // returns an empty list; in particular it must not be ['login'].
-      if (routeStack is List) {
-        expect(routeStack, isNot(<String>['login']));
-      }
+      final Map<String, dynamic> document =
+          ((envelope['value'] as Map)['document'] as Map)
+              .cast<String, dynamic>();
+      expect((document['core'] as Map)['route_layers'], isEmpty);
     });
   });
 }

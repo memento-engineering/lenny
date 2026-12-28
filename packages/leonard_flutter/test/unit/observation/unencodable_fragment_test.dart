@@ -55,8 +55,9 @@ void main() {
     final Map<String, Object?> obs =
         (jsonDecode(body) as Map<String, Object?>)['value']!
             as Map<String, Object?>;
-    expect(obs['extensions'], <String, Object?>{
-      'healthy': <String, Object?>{'value': 1},
-    });
+    final Map<String, Object?> document =
+        obs['document']! as Map<String, Object?>;
+    expect(document.keys, <String>['core', 'healthy']);
+    expect(document['healthy'], <String, Object?>{'value': 1});
   });
 }

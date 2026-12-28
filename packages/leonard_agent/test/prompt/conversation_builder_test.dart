@@ -16,12 +16,16 @@ const ToolDescriptor _coreDone = ToolDescriptor(
 );
 
 Observation _obsWithRoute(String route) =>
-    Observation.fromJson(<String, dynamic>{
-      'semantics': <Map<String, dynamic>>[],
-      'route_layers': <Object>[
-        <String, dynamic>{'node': 1, 'name': route},
-      ],
-      'errors': <Map<String, dynamic>>[],
+    Observation.fromWire(<String, dynamic>{
+      'document': <String, dynamic>{
+        'core': <String, dynamic>{
+          'semantics': <Map<String, dynamic>>[],
+          'route_layers': <Object>[
+            <String, dynamic>{'node': 1, 'name': route},
+          ],
+          'errors': <Map<String, dynamic>>[],
+        },
+      },
       'stability': <String, dynamic>{
         'policy': 'action_relative',
         'terminated_by': 'idle',
@@ -32,10 +36,13 @@ Observation _obsWithRoute(String route) =>
     });
 
 Observation _obsWithScreenshot(String b64) =>
-    Observation.fromJson(<String, dynamic>{
-      'semantics': <Map<String, dynamic>>[],
-      'routes': <String>['/'],
-      'errors': <Map<String, dynamic>>[],
+    Observation.fromWire(<String, dynamic>{
+      'document': <String, dynamic>{
+        'core': <String, dynamic>{
+          'semantics': <Map<String, dynamic>>[],
+          'errors': <Map<String, dynamic>>[],
+        },
+      },
       'stability': <String, dynamic>{
         'policy': 'action_relative',
         'terminated_by': 'idle',
@@ -246,20 +253,11 @@ void main() {
       final String rendered = r.render(original);
       final Map<String, dynamic> decoded = (jsonDecode(rendered) as Map)
           .cast<String, dynamic>();
-      // The renderer emits core/extensions/stability — reconstructable but
-      // not in the binding's flat wire format; build a fromJson-shaped
-      // map from the renderer output's core fields.
-      final Map<String, dynamic> flat = <String, dynamic>{
-        'semantics': (decoded['core'] as Map)['nodes'] ?? <dynamic>[],
-        'route_layers': (decoded['core'] as Map)['routeLayers'],
-        'errors': (decoded['core'] as Map)['errors'] ?? <dynamic>[],
-        'stability': decoded['stability'],
-        'extensions': decoded['extensions'],
-      };
-      final Observation restored = Observation.fromJson(flat);
+      final Observation restored = Observation.fromJson(decoded);
       expect(restored.core.routeLayers, hasLength(1));
       expect(restored.core.routeLayers, equals(original.core.routeLayers));
       expect(restored.stability, equals(original.stability));
+      expect(restored, equals(original));
     });
   });
 }

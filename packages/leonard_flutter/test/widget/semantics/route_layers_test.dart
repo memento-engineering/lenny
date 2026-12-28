@@ -201,8 +201,16 @@ void main() {
       expect(after.single['node'], isNot(before.single['node']));
 
       final ObservationDiff diff = ObservationDiffer.diff(
-        Observation.fromJson(<String, dynamic>{'route_layers': before}),
-        Observation.fromJson(<String, dynamic>{'route_layers': after}),
+        Observation.fromWire(<String, dynamic>{
+          'document': <String, dynamic>{
+            'core': <String, dynamic>{'route_layers': before},
+          },
+        }),
+        Observation.fromWire(<String, dynamic>{
+          'document': <String, dynamic>{
+            'core': <String, dynamic>{'route_layers': after},
+          },
+        }),
       );
       expect(diff.core.routeLayerChanges, hasLength(1));
     } finally {

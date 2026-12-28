@@ -85,9 +85,12 @@ class _Ext extends LeonardExtension {
 }
 
 void main() {
-  test('exports the Leonard VM-service protocol constants', () {
+  test('exports the Leonard VM-service extension prefix', () {
     expect(kLeonardExtensionPrefix, 'ext.leonard');
-    expect(kLeonardProtocolVersion, '2');
+  });
+
+  test('the package states protocol version 3', () {
+    expect(kLeonardProtocolVersion, '3');
   });
 
   test('buildExtensionMethodName composes ext.leonard.<ns>.<suffix>', () {

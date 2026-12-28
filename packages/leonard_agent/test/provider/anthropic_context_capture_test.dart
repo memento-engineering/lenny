@@ -34,17 +34,20 @@ class _CapturingClient extends http.BaseClient {
   }
 }
 
-Observation _obsWith(String marker) => Observation.fromJson(<String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    {
-      'id': 8,
-      'role': 'button',
-      'label': marker,
-      'actions': <String>['tap'],
-      'rect': <int>[0, 0, 100, 40],
+Observation _obsWith(String marker) => Observation.fromWire(<String, dynamic>{
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        {
+          'id': 8,
+          'role': 'button',
+          'label': marker,
+          'actions': <String>['tap'],
+          'rect': <int>[0, 0, 100, 40],
+        },
+      ],
     },
-  ],
-  'routes': <String>['home'],
+  },
 });
 
 /// A realistic post-turn-0 conversation: obs0 → assistant tap → obs1(+result).

@@ -156,7 +156,7 @@ void main() {
         'isolate-0',
       );
       final HandshakeResult h = await client.handshake();
-      expect(h.contractVersion, '2');
+      expect(h.contractVersion, '3');
       final Map<String, List<String>> byNs = <String, List<String>>{
         for (final ExtensionManifestEntry p in h.extensions)
           p.namespace: p.tools,

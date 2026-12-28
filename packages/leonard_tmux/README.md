@@ -6,12 +6,13 @@ it pulls in no Flutter.
 
 It does the two things a Leonard extension does through `leonard_contract`:
 
-- **Perceive** — `initialize()` starts a poll watcher that keeps a cached
-  `TmuxObservation` current. `buildPerception()` hands over one Genesis
-  `Component`, which stays mounted and reads that cache at each observation, under
-  the `tmux` namespace.
+- **Perceive** — `initialize()` starts a poll watcher that puts each new
+  `TmuxObservation` into a `StateNotifier` the extension keeps to itself.
+  `buildPerception()` returns a component that watches it, so the `tmux`
+  namespace is built again only when a refresh arrives, and a session or a pane
+  that did not change keeps its component.
 - **Act** — contributes `tmux.send_keys` and `tmux.new_session` tools. Each
-  tool drives the underlying tmux verb and refreshes the cache afterward.
+  tool drives the underlying tmux verb and refreshes the observation afterward.
 
 ```dart
 import 'package:genesis_tmux/genesis_tmux.dart';

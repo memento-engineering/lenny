@@ -64,15 +64,18 @@ void main() {
       },
     );
 
-    test('observation round-trips with extensions.native present', () async {
+    test('observation round-trips with document.native present', () async {
       await _withHost((host) async {
         final Map<String, dynamic> env =
             jsonDecode(await host.observationJson()) as Map<String, dynamic>;
         final Map<String, dynamic> value = (env['value'] as Map)
             .cast<String, dynamic>();
-        final Observation obs = Observation.fromJson(value);
+        final Observation obs = Observation.fromWire(value);
         expect(obs.extensions.keys, contains('native'));
-        expect(jsonEncode(value['extensions']), contains('elements'));
+        expect(
+          jsonEncode((value['document'] as Map)['native']),
+          contains('elements'),
+        );
       });
     });
 

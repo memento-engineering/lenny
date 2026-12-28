@@ -18,7 +18,8 @@ register:
   updates:
     - "adr-0001-declarative-perception-framework"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - "an-elapsed-time-is-read-from-the-clock-that-stamped-its-start"
   bead: "lenny-fokh1"
   legacy-id: null
 ---

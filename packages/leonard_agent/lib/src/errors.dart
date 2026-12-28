@@ -24,6 +24,47 @@ Add to your app's main():
 ''';
 }
 
+/// Thrown by the handshake when a host speaks another version of the Leonard
+/// protocol than this agent, or states none.
+///
+/// Deliberately NOT a [StateError], which the loop host reads as a lost
+/// connection: the connection is healthy, and the two sides do not fit.
+class ProtocolVersionError extends Error {
+  /// Creates an error for an agent of [agentVersion] and a host that states
+  /// [hostVersion].
+  ProtocolVersionError({
+    required this.agentVersion,
+    required this.hostVersion,
+    this.host,
+  });
+
+  /// The version this agent speaks.
+  final String agentVersion;
+
+  /// The version the host states, or null when it states none.
+  final String? hostVersion;
+
+  /// The label of the refused host, or null for a session with one host.
+  final String? host;
+
+  /// This error with its host named [label].
+  ProtocolVersionError withHost(String label) => ProtocolVersionError(
+    agentVersion: agentVersion,
+    hostVersion: hostVersion,
+    host: label,
+  );
+
+  @override
+  String toString() {
+    final String name = host == null ? 'the host' : 'the host "$host"';
+    final String stated = hostVersion == null
+        ? 'states no Leonard protocol version'
+        : 'speaks Leonard protocol version $hostVersion';
+    return 'ProtocolVersionError: $name $stated, and this agent speaks '
+        'version $agentVersion. Upgrade the app and the agent together.';
+  }
+}
+
 /// Thrown when `get_stable_observation` does not return an observation
 /// envelope this harness can decode.
 ///
@@ -60,5 +101,5 @@ class ObservationEnvelopeError extends Error {
   String toString() =>
       'ObservationEnvelopeError: malformed Observation envelope from '
       'isolate "$isolateId"; top-level keys: $keySummary. Expected value '
-      'to contain either a semantics list or an extensions map.';
+      'to hold a document map.';
 }
