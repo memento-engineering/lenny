@@ -526,6 +526,54 @@ void main() {
       expect(tree.read()['router']!['current_route_name'], '/settings');
     });
 
+    testWidgets('a push on a second observed navigator is shown at the next '
+        'observation', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final tabsKey = GlobalKey<NavigatorState>();
+      final root = LeonardNavigatorObserver(label: 'root');
+      final tabs = LeonardNavigatorObserver(label: 'tabs');
+      await t.pumpWidget(
+        _app(
+          k,
+          observers: [root],
+          home: Navigator(
+            key: tabsKey,
+            observers: [tabs],
+            onGenerateRoute: (s) => PageRouteBuilder<void>(
+              settings: s,
+              pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      final p = RouterExtension(
+        navigatorKey: k,
+        navigatorObservers: [root, tabs],
+      );
+      final ObservationTree tree = await _mount(p);
+      Map<String, Object?> navigator(String label, List<String> names) => {
+        'label': label,
+        'stack': [
+          for (final name in names) {'name': name, 'arguments_type': null},
+        ],
+      };
+      expect(tree.read()['router']!['navigators'], [
+        navigator('root', ['/']),
+        navigator('tabs', ['/']),
+      ]);
+      // The clock is not watched, so only the second observer can report it.
+      expect(p.readsAtEachObservation(), isFalse);
+
+      unawaited(tabsKey.currentState!.pushNamed('/orders'));
+      await t.pumpAndSettle();
+
+      expect(p.readsAtEachObservation(), isFalse);
+      expect(tree.read()['router']!['navigators'], [
+        navigator('root', ['/']),
+        navigator('tabs', ['/', '/orders']),
+      ]);
+    });
+
     testWidgets('with no observer the router is built at each observation and '
         'has no stack', (t) async {
       final k = GlobalKey<NavigatorState>();

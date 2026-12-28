@@ -297,6 +297,66 @@ void main() {
     expect(namesOfTabs(), <String>['/', '/item/2']);
   });
 
+  testWidgets('a page that arrives after the first observation is read at each '
+      'observation from then on', (WidgetTester t) async {
+    final GlobalKey<NavigatorState> k = GlobalKey<NavigatorState>();
+    final LeonardNavigatorObserver root = LeonardNavigatorObserver();
+    final LeonardNavigatorObserver shop = LeonardNavigatorObserver();
+    final ValueNotifier<int> item = ValueNotifier<int>(1);
+    addTearDown(item.dispose);
+    await t.pumpWidget(_app(k, observers: <NavigatorObserver>[root]));
+    final RouterExtension p = RouterExtension(
+      navigatorKey: k,
+      navigatorObservers: <LeonardNavigatorObserver>[root, shop],
+    );
+    final ObservationTree tree = await _mount(p);
+    List<Object?> namesOfShop() {
+      final Object? second =
+          (tree.read()['router']!['navigators']! as List<Object?>)[1];
+      return <Object?>[
+        for (final Object? route
+            in (second! as Map<String, Object?>)['stack']! as List<Object?>)
+          (route! as Map<String, Object?>)['name'],
+      ];
+    }
+
+    expect(namesOfShop(), isEmpty);
+    expect(p.readsAtEachObservation(), isFalse);
+
+    unawaited(
+      k.currentState!.push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/shop'),
+          builder: (_) => ValueListenableBuilder<int>(
+            valueListenable: item,
+            builder: (_, int id, __) => _pages(
+              '/item/$id',
+              id: id,
+              observers: <NavigatorObserver>[shop],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(namesOfShop(), <String>['/', '/item/1']);
+
+    int notified = 0;
+    for (final LeonardNavigatorObserver o in <LeonardNavigatorObserver>[
+      root,
+      shop,
+    ]) {
+      addTearDown(
+        o.routes.addListener((_) => notified++, fireImmediately: false),
+      );
+    }
+    item.value = 2;
+    await t.pumpAndSettle();
+
+    expect(namesOfShop(), <String>['/', '/item/2']);
+    expect(notified, 0);
+  });
+
   testWidgets('a page that was up before its observer is read at each '
       'observation', (WidgetTester t) async {
     final GlobalKey<NavigatorState> k = GlobalKey<NavigatorState>();
