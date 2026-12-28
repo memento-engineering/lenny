@@ -69,22 +69,25 @@ void main() {
   });
 
   test('dispose drops a refresh in flight and can be called twice', () async {
-    var output = 'before\n';
     final fake = _populatedFake();
     final populated = fake.handler!;
-    fake.handler = (a) =>
-        a.contains('capture-pane') ? FakeTmuxExecutor.ok(output) : populated(a);
     final ext = TmuxExtension(_client(fake));
     final tree = _tree(ext);
     await ext.initialize(ExtensionContext(namespace: 'tmux'));
     final shown = tree.read();
     final panes = shown['tmux']!['panes']! as Map<String, dynamic>;
-    expect(panes['%0'], containsPair('recent_output', 'before'));
+    expect(panes['%0'], containsPair('recent_output', 'hello\nworld'));
 
-    output = 'after\n';
-    final refresh = ext.refreshNow();
-    await ext.dispose();
-    await refresh;
+    // Called at the last command of the refresh, so that the refresh ends while
+    // dispose() still waits for the watcher and the notifier is not disposed.
+    late final Future<void> disposed;
+    fake.handler = (a) {
+      if (!a.contains('capture-pane')) return populated(a);
+      disposed = ext.dispose();
+      return FakeTmuxExecutor.ok('changed\n');
+    };
+    await ext.refreshNow();
+    await disposed;
     await ext.dispose();
 
     expect(tree.read(), shown);
