@@ -1,23 +1,31 @@
 /// Typed harness-side mirror of the observation bundle returned by
 /// `ext.leonard.core.get_stable_observation` (PRD §11.1, §11.3).
 ///
-/// The wire format produced by the binding is:
+/// The `value` of a host's reply, which [Observation.fromWire] reads, is:
 /// ```json
 /// {
-///   "semantics": [ {id, role, label?, state?, actions?, rect}, ... ],
-///   "route_layers": [ {node, name}, ... ],
-///   "errors":    [ {seq, message, frames, wallClockOffsetMs}, ... ],
+///   "document": {
+///     "core": {
+///       "semantics": [ {id, role, label?, state?, actions?, rect}, ... ],
+///       "route_layers": [ {node, name}, ... ],
+///       "errors": [ {seq, message, frames, wallClockOffsetMs}, ... ]
+///     },
+///     "<namespace>": <extension-fragment-data>,
+///     ...
+///   },
 ///   "stability": { policy, terminated_by, duration_ms,
 ///                  framework_busy, extensions_busy: [...] },
-///   "extensions":   { "<namespace>": <extension-fragment-data>, ... },
 ///   "screenshot_png_b64"?: "..."
 /// }
 /// ```
 ///
-/// On the harness side we re-bundle the top-level `semantics`,
-/// `route_layers`, `errors` keys into a [CoreFragment] so the rest of the
-/// harness can talk in `Observation { core, extensions, stability }` terms
-/// (PRD §11.1).
+/// The document files each fragment under the namespace that owns it. A host
+/// with no screen sends no `core`, and a host that does not settle sends no
+/// `stability`.
+///
+/// On the harness side `document.core` becomes a [CoreFragment] and every
+/// other fragment an [ExtensionFragment], so the rest of the harness can talk
+/// in `Observation { core, extensions, stability }` terms (PRD §11.1).
 ///
 /// All types are `@immutable`, JSON round-trippable, and value-equal.
 library;
@@ -43,82 +51,53 @@ class Observation {
     stability: StabilityMetadata.empty,
   );
 
-  /// Decode a wire-format observation map. Tolerant of missing keys: any
-  /// absent top-level field is treated as empty. The route names an older app
-  /// or trajectory carries (`routes`, `routeStack`) are passed over.
+  /// Types the [value] of a host's reply. Tolerant of a missing or malformed
+  /// part: an absent `core` gives an empty core, and a record that cannot be
+  /// read is passed over.
+  factory Observation.fromWire(Map<String, dynamic> value) {
+    final Object? rawDocument = value['document'];
+    final Map<dynamic, dynamic> document = rawDocument is Map
+        ? rawDocument
+        : const <dynamic, dynamic>{};
+    final Object? rawCore = document['core'];
+    final Map<dynamic, dynamic> core = rawCore is Map
+        ? rawCore
+        : const <dynamic, dynamic>{};
+    return Observation(
+      core: CoreFragment(
+        routeLayers: _decodeRouteLayers(core['route_layers']),
+        nodes: _decodeNodes(core['semantics']),
+        errors: _decodeErrors(core['errors']),
+      ),
+      extensions: _decodeExtensions(<dynamic, dynamic>{
+        for (final MapEntry<dynamic, dynamic> e in document.entries)
+          if (e.key != 'core') e.key: e.value,
+      }),
+      stability: _decodeStability(value['stability']),
+      screenshot: _decodeScreenshot(value['screenshot_png_b64']),
+    );
+  }
+
+  /// Decodes the typed form: what [toJson] writes, and what an older run
+  /// recorded in that form. A host's reply is read by [Observation.fromWire].
+  ///
+  /// Tolerant of a missing or malformed part, as [Observation.fromWire] is.
+  /// The core's `nodes` are a map or a list of records. Every other member is
+  /// passed over, such as the `routeStack` an older run recorded in its core.
   factory Observation.fromJson(Map<String, dynamic> j) {
     final Object? rawCore = j['core'];
-    final Map<dynamic, dynamic>? bundledCore = rawCore is Map ? rawCore : null;
-    final Object? rawSemantics = bundledCore?['nodes'] ?? j['semantics'];
-    final Object? rawLayers = bundledCore?['routeLayers'] ?? j['route_layers'];
-    final Object? rawErrors = bundledCore?['errors'] ?? j['errors'];
-    final Object? rawStability = j['stability'];
-    final Object? rawExtensions = j['extensions'];
-
-    final Map<int, SemanticsNode> nodes = <int, SemanticsNode>{};
-    if (rawSemantics is Map) {
-      for (final Object? entry in rawSemantics.values) {
-        if (entry is! Map) continue;
-        final SemanticsNode? node = SemanticsNode.tryFromJson(
-          entry.cast<String, dynamic>(),
-        );
-        if (node != null) nodes[node.id] = node;
-      }
-    } else if (rawSemantics is List) {
-      for (final Object? entry in rawSemantics) {
-        if (entry is! Map) continue;
-        final SemanticsNode? node = SemanticsNode.tryFromJson(
-          entry.cast<String, dynamic>(),
-        );
-        if (node != null) nodes[node.id] = node;
-      }
-    }
-
-    final List<RouteLayer> routeLayers = <RouteLayer>[];
-    if (rawLayers is List) {
-      for (final Object? l in rawLayers) {
-        if (l is! Map) continue;
-        final RouteLayer? layer = RouteLayer.tryFromJson(
-          l.cast<String, dynamic>(),
-        );
-        if (layer != null) routeLayers.add(layer);
-      }
-    }
-
-    final List<RuntimeError> errors = <RuntimeError>[];
-    if (rawErrors is List) {
-      for (final Object? e in rawErrors) {
-        if (e is! Map) continue;
-        errors.add(RuntimeError.fromJson(e.cast<String, dynamic>()));
-      }
-    }
-
-    final CoreFragment core = CoreFragment(
-      routeLayers: List<RouteLayer>.unmodifiable(routeLayers),
-      nodes: Map<int, SemanticsNode>.unmodifiable(nodes),
-      errors: List<RuntimeError>.unmodifiable(errors),
-    );
-
-    final Map<String, ExtensionFragment> extensions =
-        <String, ExtensionFragment>{};
-    if (rawExtensions is Map) {
-      rawExtensions.forEach((Object? k, Object? v) {
-        if (k is! String) return;
-        extensions[k] = ExtensionFragment.fromJson(k, v);
-      });
-    }
-
-    final StabilityMetadata stability = rawStability is Map
-        ? StabilityMetadata.fromJson(rawStability.cast<String, dynamic>())
-        : StabilityMetadata.empty;
-
-    final String? screenshot = j['screenshot_png_b64'] as String?;
-
+    final Map<dynamic, dynamic> core = rawCore is Map
+        ? rawCore
+        : const <dynamic, dynamic>{};
     return Observation(
-      core: core,
-      extensions: Map<String, ExtensionFragment>.unmodifiable(extensions),
-      stability: stability,
-      screenshot: screenshot,
+      core: CoreFragment(
+        routeLayers: _decodeRouteLayers(core['routeLayers']),
+        nodes: _decodeNodes(core['nodes']),
+        errors: _decodeErrors(core['errors']),
+      ),
+      extensions: _decodeExtensions(j['extensions']),
+      stability: _decodeStability(j['stability']),
+      screenshot: _decodeScreenshot(j['screenshot_png_b64']),
     );
   }
 
@@ -480,9 +459,9 @@ class RuntimeError {
 
 /// One extension's contribution to the observation bundle.
 ///
-/// Wire shape today is just `extensions: { ns: <bare-data-map> }`.
-/// The harness wraps each entry into [ExtensionFragment] with `namespace =
-/// ns`, `data = bare-data-map`, and `deltaFriendly` driven by an opt-in
+/// A reply holds the fragment at `document.<namespace>`, as a bare data map.
+/// The harness wraps each one into [ExtensionFragment] with that namespace,
+/// `data = bare-data-map`, and `deltaFriendly` driven by an opt-in
 /// flag the extension can set under either `_delta_friendly` or
 /// `delta_friendly` inside its data map. Default: `false` (i.e. the
 /// differ falls back to `previous/current` opaque diffs — PRD §11.3).
@@ -494,8 +473,9 @@ class ExtensionFragment {
     required this.deltaFriendly,
   });
 
-  /// Decode a single extension fragment. [namespace] is the key from the
-  /// outer `extensions` map; [raw] is whatever the binding emitted under it.
+  /// Decode a single extension fragment. [namespace] is the fragment's key in
+  /// a reply's `document` or in the typed form's `extensions`; [raw] is
+  /// whatever stands under it.
   factory ExtensionFragment.fromJson(String namespace, Object? raw) {
     Map<String, dynamic> data;
     bool deltaFriendly = false;
@@ -673,6 +653,60 @@ class StabilityMetadata {
 }
 
 // ---- helpers ----
+
+/// Semantics records keyed by id, from a list of them or from a map whose
+/// values they are.
+Map<int, SemanticsNode> _decodeNodes(Object? raw) {
+  final Iterable<Object?> records = switch (raw) {
+    Map<dynamic, dynamic>() => raw.values,
+    List<dynamic>() => raw,
+    _ => const <Object?>[],
+  };
+  final Map<int, SemanticsNode> nodes = <int, SemanticsNode>{};
+  for (final Object? record in records) {
+    if (record is! Map) continue;
+    final SemanticsNode? node = SemanticsNode.tryFromJson(
+      record.cast<String, dynamic>(),
+    );
+    if (node != null) nodes[node.id] = node;
+  }
+  return Map<int, SemanticsNode>.unmodifiable(nodes);
+}
+
+List<RouteLayer> _decodeRouteLayers(Object? raw) {
+  final List<RouteLayer> layers = <RouteLayer>[];
+  if (raw is List) {
+    for (final Object? l in raw) {
+      if (l is! Map) continue;
+      final RouteLayer? layer = RouteLayer.tryFromJson(
+        l.cast<String, dynamic>(),
+      );
+      if (layer != null) layers.add(layer);
+    }
+  }
+  return List<RouteLayer>.unmodifiable(layers);
+}
+
+List<RuntimeError> _decodeErrors(Object? raw) =>
+    List<RuntimeError>.unmodifiable(<RuntimeError>[
+      if (raw is List)
+        for (final Object? e in raw)
+          if (e is Map) RuntimeError.fromJson(e.cast<String, dynamic>()),
+    ]);
+
+Map<String, ExtensionFragment> _decodeExtensions(Object? raw) =>
+    Map<String, ExtensionFragment>.unmodifiable(<String, ExtensionFragment>{
+      if (raw is Map)
+        for (final MapEntry<dynamic, dynamic> e in raw.entries)
+          if (e.key case final String namespace)
+            namespace: ExtensionFragment.fromJson(namespace, e.value),
+    });
+
+StabilityMetadata _decodeStability(Object? raw) => raw is Map
+    ? StabilityMetadata.fromJson(raw.cast<String, dynamic>())
+    : StabilityMetadata.empty;
+
+String? _decodeScreenshot(Object? raw) => raw is String ? raw : null;
 
 bool _listEq<T>(List<T> a, List<T> b) {
   if (identical(a, b)) return true;

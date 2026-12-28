@@ -179,6 +179,48 @@ sequenceDiagram
     H->>T: append turn record (+ which extensions contributed)
 ```
 
+What comes back from the host is one document, with every fragment under the
+namespace that owns it, and beside it how the wait ended:
+
+```json
+{
+  "document": {
+    "core": {
+      "semantics": [
+        {"id": 4, "role": "textfield", "rect": [16, 120, 374, 168], "label": "Email"},
+        {"id": 7, "role": "button", "rect": [16, 200, 374, 248], "label": "Sign in", "actions": ["tap"]}
+      ],
+      "route_layers": [
+        {"node": 2, "name": "Sign in"}
+      ],
+      "errors": []
+    },
+    "router": {
+      "current_route_name": "/login",
+      "stack": ["/", "/login"],
+      "arguments": null
+    }
+  },
+  "stability": {
+    "policy": "action-relative",
+    "terminated_by": "route_change",
+    "duration_ms": 312,
+    "settled": true,
+    "framework_busy": {
+      "transient_callbacks": 0,
+      "persistent_callbacks": 1,
+      "microtasks": 0,
+      "last_frame_commit_us": 8123000,
+      "recent_skipped_frames": 0
+    },
+    "extensions_busy": []
+  }
+}
+```
+
+A screenshot stands beside `document` when it was asked for. An agent refuses a
+host of another protocol version when the session starts.
+
 Why each piece earns its place:
 
 - **Stabilize first (steps 2–7).** This is the anti-race move. The host won't even

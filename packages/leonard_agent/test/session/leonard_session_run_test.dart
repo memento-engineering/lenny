@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -16,7 +18,7 @@ class _FakeVm extends VmService {
     if (method == 'ext.leonard.core.handshake') {
       final r = Response();
       r.json = <String, dynamic>{
-        'contractVersion': '1.0',
+        'protocolVersion': kLeonardProtocolVersion,
         'extensions': <Map<String, dynamic>>[],
       };
       return r;

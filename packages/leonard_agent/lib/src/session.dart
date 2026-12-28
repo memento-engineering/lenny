@@ -115,12 +115,13 @@ class LeonardSession implements SessionSurface {
     return h;
   }
 
-  /// Perform the binding handshake and capture contract version + extension
+  /// Perform the binding handshake and capture protocol version + extension
   /// manifest. Emits [SessionStarted] exactly once on success.
   ///
   /// Throws [StateError] if called twice. Propagates
   /// [BindingNotInitializedError] from the underlying client when the
-  /// target app's binding extension is absent.
+  /// target app's binding extension is absent, and `ProtocolVersionError`
+  /// when the app speaks another version of the protocol.
   Future<void> start(String goal, LeonardConfig config) async {
     if (_started) {
       throw StateError('Session already started');

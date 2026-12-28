@@ -1,14 +1,16 @@
 {
-  "semantics": [
-    {"id": 1, "role": "text", "label": "Home", "rect": [0, 0, 320, 40]}
-  ],
-  "errors": [],
-  "stability": {"policy": "action_relative", "reason": "idle"},
-  "extensions": {
+  "document": {
+    "core": {
+      "semantics": [
+        {"id": 1, "role": "text", "label": "Home", "rect": [0, 0, 320, 40]}
+      ],
+      "errors": []
+    },
     "router": {
       "current_route_name": "home",
       "stack": ["login", "home"],
       "arguments": null
     }
-  }
+  },
+  "stability": {"policy": "action_relative", "reason": "idle"}
 }

@@ -5,7 +5,7 @@ import 'package:genesis_tree/genesis_tree.dart' show Component;
 import 'extension.dart';
 
 /// Marks a [LeonardExtension] as the sole observation surface for its
-/// namespace. The host shows an `extensions.<namespace>` fragment for each
+/// namespace. The host shows a `document.<namespace>` fragment for each
 /// registered extension that mixes this in; one that does not mix it in
 /// contributes no fragment.
 ///

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Breaking:** the app speaks
+  protocol version 3. A reply of `get_stable_observation` holds one `document`
+  with every fragment under its namespace, the core's under `core`, and
+  `stability` and `screenshot_png_b64` beside it. There is no `extensions`
+  member, and no core member at the top.
+  Migration: upgrade the app and the agent together, since an older
+  `leonard_agent` cannot read this reply. Where you read a raw reply, read
+  `document.core.semantics` in place of `semantics` and `document.<namespace>`
+  in place of `extensions.<namespace>`.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.
@@ -15,11 +24,9 @@
 - **Breaking:** the core observation no longer carries `routes`, deprecated
   since 0.4.4-dev.1. `route_layers` says which routes are on screen, and an
   app's route names come from a navigation extension such as `leonard_router`.
-  An older `leonard_agent` reads an empty route stack from this version.
 - **Breaking:** an observation is sent whole. `coreBudgetBytes`,
   `extensionBudgets` and `errorCursor` in a `get_stable_observation` request
-  are passed over. The app needs a `leonard_agent` that applies the byte budget
-  itself, since an older one hands the whole observation to its model.
+  are passed over, and the agent applies the byte budget itself.
 - **To do before this section is released:** rebuild the DevTools panel in
   `extension/devtools/build/` with `tool/build_devtools_extension.sh`, commit
   it, and delete this entry. The panel holds its own compiled copy of the

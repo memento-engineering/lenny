@@ -71,7 +71,7 @@ done
 [[ -n "$output" && -n "$goal_file" && -n "$probe_artifact" ]]
 cp -f "$goal_file" "$FAKE_STATE_DIR/goal_file_content"
 printf '%s\n' \
-  '{"isolate_id":"panel-1","handshake":{"contractVersion":"2"},"observation":{"type":"Response","value":{"semantics":[]}}}' \
+  '{"isolate_id":"panel-1","handshake":{"protocolVersion":"3"},"observation":{"type":"Response","value":{"document":{"core":{"semantics":[],"route_layers":[],"errors":[]}}}}}' \
   >"$probe_artifact"
 model_value="${FAKE_RESOLVED_MODEL_ID:-${PANEL_SELFDRIVE_MODEL_ID:-unset}}"
 cat >"$output" <<'JSONL'
@@ -314,7 +314,7 @@ grep -Fx 'TURN_COUNT=6' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
 grep -Fx 'NON_EMPTY_NODE_TURN_COUNT=3' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
 grep -Fx 'LAST_PROPOSED_ACTION=core.done' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
 grep -Fx 'FOOTER_OUTCOME=absent' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
-grep -Fx 'PANEL_PROBE_OBSERVATION_KEYS=semantics' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
+grep -Fx 'PANEL_PROBE_OBSERVATION_KEYS=document' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
 grep -Fx 'PANEL_PROBE_TOP_LEVEL_KEYS=isolate_id,handshake,observation' \
   "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null
 grep -Fx 'PANEL_LOG_LAST_20_BEGIN' "$DRIVER_FAILURE_STATE/bd_notes" >/dev/null

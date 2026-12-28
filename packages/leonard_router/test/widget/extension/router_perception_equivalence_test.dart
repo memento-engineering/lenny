@@ -159,7 +159,7 @@ void main() {
     final Map<String, Object?> goldenObs =
         (jsonDecode(file.readAsStringSync()) as Map).cast<String, Object?>();
     final Map<String, Object?> goldenRouter =
-        (goldenObs['extensions'] as Map).cast<String, Object?>()['router']
+        (goldenObs['document'] as Map).cast<String, Object?>()['router']
             as Map<String, Object?>;
 
     // Byte-equivalence: key order AND null arguments must match the golden.

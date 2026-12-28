@@ -2,4 +2,4 @@
 const String kLeonardExtensionPrefix = 'ext.leonard';
 
 /// Current Leonard handshake protocol version.
-const String kLeonardProtocolVersion = '2';
+const String kLeonardProtocolVersion = '3';
