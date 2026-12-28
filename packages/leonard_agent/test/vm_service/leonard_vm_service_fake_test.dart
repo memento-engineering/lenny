@@ -11,6 +11,8 @@ import 'package:leonard_agent/leonard_agent.dart'
     show LeonardConfig, LeonardSession, RouteLayer;
 import 'package:leonard_agent/src/session/observation_puller.dart'
     show StabilityPolicy;
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart' show RPCError;
 
@@ -21,7 +23,7 @@ import '../support/leonard_vm_service_fake.dart';
 // ---------------------------------------------------------------------------
 
 Map<String, dynamic> _handshake({
-  String version = '1',
+  String version = kLeonardProtocolVersion,
   List<dynamic> extensions = const <dynamic>[],
 }) => <String, dynamic>{'protocolVersion': version, 'extensions': extensions};
 
@@ -29,13 +31,16 @@ Map<String, dynamic> _bundle({
   String layer = 'Login',
   List<Map<String, dynamic>> semantics = const <Map<String, dynamic>>[],
 }) => <String, dynamic>{
-  'semantics': semantics,
-  'route_layers': <Map<String, dynamic>>[
-    <String, dynamic>{'node': 1, 'name': layer},
-  ],
-  'errors': const <dynamic>[],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': semantics,
+      'route_layers': <Map<String, dynamic>>[
+        <String, dynamic>{'node': 1, 'name': layer},
+      ],
+      'errors': const <dynamic>[],
+    },
+  },
   'stability': <String, dynamic>{'policy': 'action_relative', 'reason': 'idle'},
-  'extensions': const <String, dynamic>{},
 };
 
 // ---------------------------------------------------------------------------
@@ -46,10 +51,10 @@ void main() {
   group('LeonardVmServiceFake — dispatch', () {
     test('handshake returns handshakeResponse verbatim', () async {
       final fake = LeonardVmServiceFake(
-        handshakeResponse: _handshake(version: '2'),
+        handshakeResponse: _handshake(version: 'x'),
       );
       final r = await fake.callServiceExtension('ext.leonard.core.handshake');
-      expect(r.json!['protocolVersion'], '2');
+      expect(r.json!['protocolVersion'], 'x');
       expect(fake.calls, hasLength(1));
       expect(fake.calls.single.method, 'ext.leonard.core.handshake');
     });
@@ -66,7 +71,9 @@ void main() {
       expect(r.json!['type'], 'Observation');
       final Map<String, dynamic> value = (r.json!['value'] as Map)
           .cast<String, dynamic>();
-      expect(value['route_layers'], <Object>[
+      final Map<String, dynamic> document = (value['document'] as Map)
+          .cast<String, dynamic>();
+      expect((document['core'] as Map)['route_layers'], <Object>[
         <String, dynamic>{'node': 1, 'name': 'Home'},
       ]);
     });
@@ -134,7 +141,6 @@ void main() {
     test('session.start() succeeds and handshake is populated', () async {
       final fake = LeonardVmServiceFake(
         handshakeResponse: _handshake(
-          version: '1',
           extensions: <dynamic>[
             <String, dynamic>{
               'namespace': 'router',
@@ -145,7 +151,7 @@ void main() {
       );
       final session = LeonardSession.fromVmService(fake, 'isolate-0');
       await session.start('test goal', const LeonardConfig());
-      expect(session.handshake.contractVersion, '1');
+      expect(session.handshake.contractVersion, kLeonardProtocolVersion);
       expect(session.handshake.extensions, hasLength(1));
       expect(session.handshake.extensions.first.namespace, 'router');
       await session.end();

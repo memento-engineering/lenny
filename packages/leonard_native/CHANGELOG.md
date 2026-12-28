@@ -1,5 +1,15 @@
 ## Unreleased
 
+- **Breaking:** `NativePerception` takes no snapshot any more. It reads the
+  snapshot from the provider above it, and the elements of `native` now update
+  one by one: an element that did not change is not built again. The JSON is the
+  same. Two `NativeNode`s are now equal when they write the same record, so
+  `xpath`, `resourceId`, `platformType`, `depth` and `parentId` do not count, and
+  each node of a snapshot needs an `id` of its own.
+  Migration: code that hosts `NativeExtension` changes nothing. Code that built
+  `NativePerception(snapshot)` itself holds the snapshot in a
+  `StateNotifier<NativeSnapshot?>` and puts `const NativePerception()` beneath a
+  `StateNotifierProvider` of it.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.

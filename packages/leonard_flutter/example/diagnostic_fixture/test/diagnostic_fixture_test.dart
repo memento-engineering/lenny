@@ -112,10 +112,10 @@ void main() {
     final Map<String, Object?> value =
         (jsonDecode(response) as Map<String, Object?>)['value']!
             as Map<String, Object?>;
-    final Map<String, Object?> extensions =
-        value['extensions']! as Map<String, Object?>;
+    final Map<String, Object?> document =
+        value['document']! as Map<String, Object?>;
 
-    expect(extensions['canonical_fixture'], <String, Object?>{
+    expect(document['canonical_fixture'], <String, Object?>{
       'host': 'flutter',
       'observation': 1,
     });

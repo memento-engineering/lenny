@@ -173,56 +173,62 @@ Map<String, int> distributeExtensionBudgets(
   });
 }
 
-/// Cuts the observation [value] of one host to its byte budgets, before it is
-/// typed.
+/// Cuts the reply [value] of one host to its byte budgets, before it is typed.
 ///
-/// The core members, which are every member but `extensions`, go through
-/// [encodeCoreWithBudget] with [coreBudgetBytes], or [kCoreBudgetBytes] when
-/// that is null. Each extension's fragment goes through [encodeWithBudget] with
-/// its share from [distributeExtensionBudgets] over [namespaces], which are
-/// those of the host's handshake in its order. An extension that [namespaces]
-/// does not list gets [kDefaultExtensionBudgetBytes].
+/// The members of `document.core` go through [encodeCoreWithBudget] with
+/// [coreBudgetBytes], or [kCoreBudgetBytes] when that is null. `stability` and
+/// `screenshot_png_b64` count toward that budget as if they were members of
+/// the core, but they are never cut and stay beside `document`. The marks of a
+/// cut stand in `document.core`.
 ///
-/// A [value] with no `semantics` list comes from a host with no screen and is
-/// returned as it is. An `extensions` member or a fragment that is no map is
-/// passed on, because the typed model tolerates both. [value] and everything
+/// Every other fragment of `document` goes through [encodeWithBudget] with its
+/// share from [distributeExtensionBudgets] over [namespaces], which are those
+/// of the host's handshake in its order. A fragment whose namespace
+/// [namespaces] does not list gets [kDefaultExtensionBudgetBytes]. One that is
+/// no map is passed on, because the typed model tolerates it.
+///
+/// A [value] whose `document` holds no `core` with a `semantics` list comes
+/// from a host with no screen and is returned as it is. [value] and everything
 /// in it are left unchanged.
 Map<String, dynamic> cutObservation(
   Map<String, dynamic> value, {
   required List<String> namespaces,
   int? coreBudgetBytes,
 }) {
-  if (value['semantics'] is! List) return value;
+  final Object? document = value['document'];
+  if (document is! Map) return value;
+  final Object? core = document['core'];
+  if (core is! Map || core['semantics'] is! List) return value;
 
-  final Map<String, dynamic> core = <String, dynamic>{...value}
-    ..remove('extensions');
-  final BudgetedJson coreCut = encodeCoreWithBudget(
-    core,
-    coreBudgetBytes ?? kCoreBudgetBytes,
-  );
-  final Map<String, dynamic> out = coreCut.truncated
-      ? jsonDecode(coreCut.json) as Map<String, dynamic>
+  final Map<String, Object?> beside = <String, Object?>{
+    for (final String name in const <String>['stability', 'screenshot_png_b64'])
+      if (value.containsKey(name)) name: value[name],
+  };
+  final BudgetedJson coreCut = encodeCoreWithBudget(<String, Object?>{
+    ...core.cast<String, Object?>(),
+    ...beside,
+  }, coreBudgetBytes ?? kCoreBudgetBytes);
+  final Object cutCore = coreCut.truncated
+      ? ((jsonDecode(coreCut.json) as Map<String, dynamic>)
+          ..removeWhere((String name, _) => beside.containsKey(name)))
       : core;
-
-  if (!value.containsKey('extensions')) return out;
-  final Object? extensions = value['extensions'];
-  if (extensions is! Map) {
-    out['extensions'] = extensions;
-    return out;
-  }
   final Map<String, int> shares = distributeExtensionBudgets(
     const <String, int>{},
     namespaces,
   );
-  out['extensions'] = <String, dynamic>{
-    for (final MapEntry<String, dynamic> e
-        in extensions.cast<String, dynamic>().entries)
-      e.key: _cutFragment(
-        e.value,
-        shares[e.key] ?? kDefaultExtensionBudgetBytes,
-      ),
+  return <String, dynamic>{
+    ...value,
+    'document': <String, dynamic>{
+      for (final MapEntry<String, dynamic> e
+          in document.cast<String, dynamic>().entries)
+        e.key: e.key == 'core'
+            ? cutCore
+            : _cutFragment(
+                e.value,
+                shares[e.key] ?? kDefaultExtensionBudgetBytes,
+              ),
+    },
   };
-  return out;
 }
 
 Object? _cutFragment(Object? fragment, int budget) {

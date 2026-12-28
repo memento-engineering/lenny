@@ -11,6 +11,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -65,7 +67,7 @@ _FakeVmService _fakeVm({
   return _FakeVmService((method, args) async {
     if (method == 'ext.leonard.core.handshake') {
       return _resp(<String, dynamic>{
-        'contractVersion': '1.0.0',
+        'protocolVersion': kLeonardProtocolVersion,
         'extensions': extensions,
       });
     }
@@ -75,21 +77,24 @@ _FakeVmService _fakeVm({
           : <String, dynamic>{
               'type': 'Observation',
               'value': <String, dynamic>{
-                'semantics': <Map<String, dynamic>>[
-                  <String, dynamic>{
-                    'id': 1,
-                    'role': 'button',
-                    'label': 'OK',
-                    'state': <String>[],
-                    'actions': <String>['tap'],
-                    'rect': <int>[0, 0, 100, 40],
+                'document': <String, dynamic>{
+                  'core': <String, dynamic>{
+                    'semantics': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'id': 1,
+                        'role': 'button',
+                        'label': 'OK',
+                        'state': <String>[],
+                        'actions': <String>['tap'],
+                        'rect': <int>[0, 0, 100, 40],
+                      },
+                    ],
+                    'route_layers': <Map<String, dynamic>>[
+                      <String, dynamic>{'node': 1, 'name': 'Home'},
+                    ],
+                    'errors': <Map<String, dynamic>>[],
                   },
-                ],
-                'route_layers': <Map<String, dynamic>>[
-                  <String, dynamic>{'node': 1, 'name': 'Home'},
-                ],
-                'errors': <Map<String, dynamic>>[],
-                'extensions': <String, dynamic>{},
+                },
                 'stability': <String, dynamic>{
                   'policy': 'action_relative',
                   'terminated_by': 'all_idle',
@@ -412,7 +417,7 @@ void main() {
       final vm = _FakeVmService((method, args) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -449,7 +454,7 @@ void main() {
         final vm = _FakeVmService((method, args) async {
           if (method == 'ext.leonard.core.handshake') {
             return _resp(<String, dynamic>{
-              'contractVersion': '1.0.0',
+              'protocolVersion': kLeonardProtocolVersion,
               'extensions': <Map<String, dynamic>>[],
             });
           }
@@ -489,7 +494,7 @@ void main() {
       final vm = _FakeVmService((method, args) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -520,7 +525,7 @@ void main() {
       final vm = _FakeVmService((method, args) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -547,7 +552,7 @@ void main() {
       final vm = _FakeVmService((method, args) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -580,7 +585,7 @@ void main() {
       final vm = _FakeVmService((method, args) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -635,10 +640,11 @@ void main() {
         observationHandler: (method, args) async => <String, dynamic>{
           'type': 'Observation',
           'value': <String, dynamic>{
-            'semantics': <Map<String, dynamic>>[],
-            'routes': <String>['/'],
-            'errors': <Map<String, dynamic>>[],
-            'extensions': <String, dynamic>{
+            'document': <String, dynamic>{
+              'core': <String, dynamic>{
+                'semantics': <Map<String, dynamic>>[],
+                'errors': <Map<String, dynamic>>[],
+              },
               'flaky': <String, dynamic>{'error': 'boom'},
             },
             'stability': <String, dynamic>{

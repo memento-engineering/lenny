@@ -232,22 +232,31 @@ void main() {
     'actionRelativeBudgetMs': '1',
   };
 
+  // The document of the reply [obs]: the core first, then registration order,
+  // with the idle extension left out and the throwing one isolated.
+  void expectWholeDocument(Map<String, Object?> obs) {
+    final Map<String, Object?> document =
+        obs['document']! as Map<String, Object?>;
+    expect(document.keys, <String>['core', 'a', 'b', 'oversized']);
+    expect((document['core']! as Map<String, Object?>).keys, <String>[
+      'semantics',
+      'route_layers',
+      'errors',
+    ]);
+    expect(document['a'], <String, Object?>{'extensionA': true});
+    expect(document['b'], <String, Object?>{'extensionB': 1});
+  }
+
   group('MergedShape', () {
-    test('one reply holds semantics, route_layers, errors, stability and '
-        'extensions in that order', () async {
+    test('a reply holds one document and the stability', () async {
       if (!kDebugMode) return;
       final String body = await binding.invokeServiceExtension(_ext, params());
       final Map<String, Object?> outer =
           jsonDecode(body) as Map<String, Object?>;
       expect(outer['type'], 'Observation');
       final Map<String, Object?> obs = outer['value']! as Map<String, Object?>;
-      expect(obs.keys, <String>[
-        'semantics',
-        'route_layers',
-        'errors',
-        'stability',
-        'extensions',
-      ]);
+      expect(obs.keys, <String>['document', 'stability']);
+      expectWholeDocument(obs);
       final Map<String, Object?> stability =
           obs['stability']! as Map<String, Object?>;
       expect(stability['policy'], 'action-relative');
@@ -278,7 +287,10 @@ void main() {
                 as Map<String, Object?>;
 
         // The screen mounted, and its core is over the old budget.
-        final List<Object?> semantics = obs['semantics']! as List<Object?>;
+        final Map<String, Object?> core =
+            (obs['document']! as Map<String, Object?>)['core']!
+                as Map<String, Object?>;
+        final List<Object?> semantics = core['semantics']! as List<Object?>;
         expect(
           semantics.where(
             (Object? r) => '${(r! as Map<String, Object?>)['label']}'
@@ -286,10 +298,15 @@ void main() {
           ),
           hasLength(_RecordScreen.count),
         );
-        final Map<String, Object?> core = <String, Object?>{...obs}
-          ..remove('extensions');
         expect(
-          utf8.encode(jsonEncode(core)).length,
+          utf8
+              .encode(
+                jsonEncode(<String, Object?>{
+                  ...core,
+                  'stability': obs['stability'],
+                }),
+              )
+              .length,
           greaterThan(kCoreBudgetBytes),
         );
 
@@ -309,6 +326,7 @@ void main() {
           'droppedNodes',
         ]) {
           expect(obs, isNot(contains(mark)));
+          expect(core, isNot(contains(mark)));
         }
       } finally {
         // Leave a small tree to the tests that follow.
@@ -330,7 +348,7 @@ void main() {
             (jsonDecode(body) as Map<String, Object?>)['value']!
                 as Map<String, Object?>;
         expect(
-          (obs['extensions']! as Map<String, Object?>)['a'],
+          (obs['document']! as Map<String, Object?>)['a'],
           <String, Object?>{'extensionA': true},
         );
       }
@@ -338,8 +356,8 @@ void main() {
       expect(extensionA.buildPerceptionCalls, 1);
     });
 
-    test('the screenshot follows stability and the core document holds '
-        'neither', () async {
+    test('a reply holds one document, the stability and the screenshot when '
+        'asked for', () async {
       if (!kDebugMode) return;
       binding.debugSetScreenshotCaptureForTesting(() async => 'AAAA');
       addTearDown(() => binding.debugSetScreenshotCaptureForTesting(null));
@@ -351,31 +369,9 @@ void main() {
       final Map<String, Object?> obs =
           (jsonDecode(body) as Map<String, Object?>)['value']!
               as Map<String, Object?>;
-      expect(obs.keys, <String>[
-        'semantics',
-        'route_layers',
-        'errors',
-        'stability',
-        'screenshot_png_b64',
-        'extensions',
-      ]);
+      expect(obs.keys, <String>['document', 'stability', 'screenshot_png_b64']);
+      expectWholeDocument(obs);
       expect(obs['screenshot_png_b64'], 'AAAA');
-
-      final PerceptionExtension core =
-          binding.extensionRegistry.extensions.first as PerceptionExtension;
-      expect(core.namespace, 'core');
-      final ObservationTree tree = ObservationTree(
-        sources: <String, genesis.Component Function()>{
-          'core': core.buildPerception,
-        },
-        log: printOnFailure,
-      );
-      addTearDown(tree.dispose);
-      expect(tree.read()['core']!.keys, <String>[
-        'semantics',
-        'route_layers',
-        'errors',
-      ]);
     });
 
     test('a screenshot that cannot be taken is left out', () async {
@@ -423,32 +419,6 @@ void main() {
       expect(second, first);
       expect(extensionA.buildPerceptionCalls, 1);
     });
-  });
-
-  group('ExtensionOrder', () {
-    test(
-      'extension fragments preserve registration order under "extensions"',
-      () async {
-        if (!kDebugMode) return;
-        final String body = await binding.invokeServiceExtension(
-          _ext,
-          params(),
-        );
-        final Map<String, Object?> obs =
-            (jsonDecode(body) as Map<String, Object?>)['value']!
-                as Map<String, Object?>;
-        final Map<String, Object?> extensions =
-            obs['extensions']! as Map<String, Object?>;
-        // Registration order, with the idle extension suppressed and the
-        // throwing extension isolated.
-        expect(extensions.keys.toList(), <String>['a', 'b', 'oversized']);
-        expect(
-          (extensions['a']! as Map<String, Object?>)['extensionA'],
-          isTrue,
-        );
-        expect((extensions['b']! as Map<String, Object?>)['extensionB'], 1);
-      },
-    );
   });
 
   group('DiagnosticsTree', () {

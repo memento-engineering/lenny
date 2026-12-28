@@ -18,7 +18,10 @@
 /// on `leonard_agent` — the harness-side ObservationFixture lives
 /// in `package:leonard_agent/src/dogfood/observation_fixture.dart`.
 /// Callers pass whatever object exposes a `body` getter returning
-/// `Map<String, dynamic>`; the fake reads it via `dynamic` dispatch.
+/// `Map<String, dynamic>`; the fake reads it via `dynamic` dispatch. The body
+/// is served as it is, so it takes the form of the binding's own reply: one
+/// `document` with each fragment under its namespace, and `stability` beside
+/// it.
 library;
 
 // The fake bridges into the binding's `@visibleForTesting`

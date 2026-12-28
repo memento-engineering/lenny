@@ -137,9 +137,10 @@ void main() {
       final Map<String, Object?> golden =
           (jsonDecode(_goldenFile().readAsStringSync())
               as Map<String, Object?>);
+      final Map<String, Object?> goldenDocument =
+          golden['document'] as Map<String, Object?>;
       final Map<String, Object?> goldenRiverpod =
-          (golden['extensions'] as Map<String, Object?>)['riverpod']
-              as Map<String, Object?>;
+          goldenDocument['riverpod'] as Map<String, Object?>;
 
       // Pin the extension fragment byte-for-byte against the committed golden:
       // key names AND declared order via canonical JSON encoding.
@@ -152,12 +153,13 @@ void main() {
       );
 
       // And via the equivalence gate against the full golden observation: reuse
-      // the golden's non-extension envelope, swap in the harvested fragment.
+      // the golden's core and stability, swap in the harvested fragment.
       final Map<String, Object?> harvestedObs = <String, Object?>{
-        'semantics': golden['semantics'],
-        'errors': golden['errors'],
+        'document': <String, Object?>{
+          'core': goldenDocument['core'],
+          'riverpod': perceptionFrag,
+        },
         'stability': golden['stability'],
-        'extensions': <String, Object?>{'riverpod': perceptionFrag},
       };
       assertObservationEquivalent(golden, harvestedObs);
     },

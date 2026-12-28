@@ -3,6 +3,7 @@
 library;
 
 import 'package:genesis_tmux/genesis_tmux.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:meta/meta.dart';
 
 /// One pane plus a bounded tail of its recent output.
@@ -36,6 +37,18 @@ class TmuxObservation {
 
   /// Every pane on the socket, with its recent output.
   final List<TmuxPaneSnapshot> panes;
+}
+
+/// Holds the last observation of a tmux server, or null before the first one.
+///
+/// The `tmux` perception watches it, so it is built again after a refresh and
+/// not for every observation.
+final class TmuxObservationNotifier extends StateNotifier<TmuxObservation?> {
+  /// Starts with no observation.
+  TmuxObservationNotifier() : super(null);
+
+  /// Has the perception show [observation] from the next read on.
+  void show(TmuxObservation observation) => state = observation;
 }
 
 /// Gathers a [TmuxObservation] from [client]: lists sessions and panes, then

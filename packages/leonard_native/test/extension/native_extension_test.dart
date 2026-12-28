@@ -1,4 +1,7 @@
-import 'package:genesis_tree/genesis_tree.dart' show Component;
+import 'dart:async';
+
+import 'package:genesis_tree/data.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:leonard_native/leonard_native.dart';
 import 'package:test/test.dart';
@@ -56,6 +59,47 @@ Future<NativeExtension> _initialized(FakeNativeBackend fake) async {
   final NativeExtension ext = NativeExtension(fake);
   await ext.initialize(ExtensionContext(namespace: 'native'));
   return ext;
+}
+
+/// A backend whose [snapshot] waits while one is held.
+class _HeldBackend extends FakeNativeBackend {
+  _HeldBackend(NativeSnapshot first) : super(snapshotPayload: first);
+
+  Completer<NativeSnapshot>? _held;
+  final Completer<void> _asked = Completer<void>();
+
+  /// Completes when a held [snapshot] has been asked for.
+  Future<void> get asked => _asked.future;
+
+  /// Has [snapshot] wait for the completer this returns.
+  Completer<NativeSnapshot> hold() => _held = Completer<NativeSnapshot>();
+
+  @override
+  Future<NativeSnapshot> snapshot() {
+    final Completer<NativeSnapshot>? held = _held;
+    if (held == null) return super.snapshot();
+    if (!_asked.isCompleted) _asked.complete();
+    return held.future;
+  }
+}
+
+/// The notifier that [ext] provides to its perception.
+StateNotifier<NativeSnapshot?> _notifierOf(NativeExtension ext) {
+  final TreeBinding binding = TreeBinding();
+  addTearDown(binding.dispose);
+  binding.attachRoot(
+    Document(painter: ChangePainter(), child: ext.buildPerception()),
+  );
+  StateNotifier<NativeSnapshot?>? found;
+  void visit(Element element) {
+    if (element.component is NativePerception) {
+      found = element.context.read<StateNotifier<NativeSnapshot?>>();
+    }
+    element.visitChildren(visit);
+  }
+
+  visit(binding.rootElement!);
+  return found!;
 }
 
 void main() {
@@ -746,7 +790,8 @@ void main() {
     final List<Object?> elements = _fragment(ext)['elements']! as List<Object?>;
     expect((elements.single! as Map)['label'], 'Tapped!');
 
-    // Dispose, then refreshNow must NOT touch the backend or change _live.
+    // Dispose, then refreshNow must NOT touch the backend or change the kept
+    // snapshot.
     await ext.dispose();
     final int snapshotCallsBefore = fake.calls
         .where((c) => c.name == 'snapshot')
@@ -756,6 +801,119 @@ void main() {
         .where((c) => c.name == 'snapshot')
         .length;
     expect(snapshotCallsAfter, snapshotCallsBefore);
+  });
+
+  test('buildPerception puts NativePerception beneath the provider', () {
+    final NativeExtension ext = NativeExtension(_fake());
+    addTearDown(ext.dispose);
+
+    expect(
+      ext.buildPerception(),
+      isA<
+            StateNotifierProvider<
+              StateNotifier<NativeSnapshot?>,
+              NativeSnapshot?
+            >
+          >()
+          .having(
+            (
+              StateNotifierProvider<
+                StateNotifier<NativeSnapshot?>,
+                NativeSnapshot?
+              >
+              provider,
+            ) => provider.child,
+            'child',
+            isA<NativePerception>(),
+          ),
+    );
+  });
+
+  group('teardown', () {
+    test('dispose disposes the notifier and drops a late refresh', () async {
+      final NativeSnapshot first = _populatedSnapshot();
+      final _HeldBackend fake = _HeldBackend(first);
+      final NativeExtension ext = await _initialized(fake);
+      final StateNotifier<NativeSnapshot?> notifier = _notifierOf(ext);
+      expect(notifier.mounted, isTrue);
+
+      final Completer<NativeSnapshot> held = fake.hold();
+      final Future<void> refresh = ext.refreshNow();
+      await ext.dispose();
+      expect(notifier.mounted, isFalse);
+
+      held.complete(
+        const NativeSnapshot(platform: 'ios', nodes: <NativeNode>[]),
+      );
+      await expectLater(refresh, completes);
+      // The only way to read a notifier that is disposed.
+      // ignore: deprecated_member_use
+      expect(notifier.debugState, same(first));
+    });
+
+    test('a second dispose is harmless', () async {
+      final NativeExtension ext = await _initialized(_fake());
+      await ext.dispose();
+      await expectLater(ext.dispose(), completes);
+    });
+
+    test('a first snapshot that arrives after dispose is dropped', () async {
+      final _HeldBackend fake = _HeldBackend(_populatedSnapshot());
+      final NativeExtension ext = NativeExtension(fake);
+      final Completer<NativeSnapshot> held = fake.hold();
+      final Future<void> initialized = ext.initialize(
+        ExtensionContext(namespace: 'native'),
+      );
+      await fake.asked;
+      await ext.dispose();
+
+      held.complete(_populatedSnapshot());
+      await expectLater(initialized, completes);
+    });
+
+    test('a tool call after dispose is answered', () async {
+      final NativeExtension ext = await _initialized(_fake());
+      await ext.dispose();
+
+      final LeonardTool tap = ext.tools.firstWhere((t) => t.name == 'tap');
+      final ToolResult result = await tap.call(<String, Object?>{
+        'id': 'Log in',
+      });
+      expect(result.ok, isTrue);
+    });
+  });
+
+  test('a snapshot that arrives on watch() is shown at the next '
+      'observation', () async {
+    final FakeNativeBackend fake = _fake();
+    final NativeExtension ext = await _initialized(fake);
+    addTearDown(ext.dispose);
+
+    final ObservationTree tree = _tree(ext);
+    expect(tree.read()['native'], containsPair('node_count', 3));
+
+    // No tool call and no refresh: the stream alone brings the new screen.
+    fake.pushSnapshot(
+      const NativeSnapshot(
+        platform: 'ios',
+        nodes: <NativeNode>[
+          NativeNode(
+            id: 1,
+            role: 'text',
+            label: 'Welcome',
+            rect: <int>[0, 0, 1, 1],
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final Map<String, Object?> shown = tree.read()['native']!;
+    expect(shown['node_count'], 1);
+    expect(
+      ((shown['elements']! as List<Object?>).single! as Map)['label'],
+      'Welcome',
+    );
   });
 
   test('watch() resilience: a stream error does not crash the host and keeps '

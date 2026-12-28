@@ -1,4 +1,6 @@
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -37,18 +39,22 @@ Response _resp(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic> _bundleA() => <String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'id': 1,
-      'role': 'button',
-      'label': 'A',
-      'rect': <int>[0, 0, 10, 10],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'role': 'button',
+          'label': 'A',
+          'rect': <int>[0, 0, 10, 10],
+        },
+      ],
+      'route_layers': <Object>[
+        <String, dynamic>{'node': 1, 'name': 'Home'},
+      ],
+      'errors': const <Object>[],
     },
-  ],
-  'route_layers': <Object>[
-    <String, dynamic>{'node': 1, 'name': 'Home'},
-  ],
-  'errors': const <Object>[],
+  },
   'stability': <String, dynamic>{
     'policy': 'action_relative',
     'terminated_by': 'idle',
@@ -56,27 +62,30 @@ Map<String, dynamic> _bundleA() => <String, dynamic>{
     'framework_busy': <String, dynamic>{'anyBusy': false},
     'extensions_busy': const <Object>[],
   },
-  'extensions': const <String, dynamic>{},
 };
 
 Map<String, dynamic> _bundleB() => <String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'id': 1,
-      'role': 'button',
-      'label': 'B', // changed from A
-      'rect': <int>[0, 0, 10, 10],
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 1,
+          'role': 'button',
+          'label': 'B', // changed from A
+          'rect': <int>[0, 0, 10, 10],
+        },
+        <String, dynamic>{
+          'id': 2,
+          'role': 'text',
+          'rect': <int>[0, 20, 10, 30],
+        },
+      ],
+      'route_layers': <Object>[
+        <String, dynamic>{'node': 2, 'name': 'Details'},
+      ],
+      'errors': const <Object>[],
     },
-    <String, dynamic>{
-      'id': 2,
-      'role': 'text',
-      'rect': <int>[0, 20, 10, 30],
-    },
-  ],
-  'route_layers': <Object>[
-    <String, dynamic>{'node': 2, 'name': 'Details'},
-  ],
-  'errors': const <Object>[],
+  },
   'stability': <String, dynamic>{
     'policy': 'action_relative',
     'terminated_by': 'idle',
@@ -84,7 +93,6 @@ Map<String, dynamic> _bundleB() => <String, dynamic>{
     'framework_busy': <String, dynamic>{'anyBusy': false},
     'extensions_busy': const <Object>[],
   },
-  'extensions': const <String, dynamic>{},
 };
 
 Map<String, dynamic> _envelope(Map<String, dynamic> bundle) =>
@@ -112,7 +120,7 @@ void main() {
         call++;
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': const <Object>[],
           });
         }
@@ -151,7 +159,7 @@ void main() {
       ) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': const <Object>[],
           });
         }
@@ -196,7 +204,7 @@ void main() {
       ) async {
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': const <Object>[],
           });
         }

@@ -23,10 +23,10 @@ final class CoreSemantics extends StateNotifier<SemanticsSnapshot> {
 /// The perception of the host itself (PRD §9.2): `semantics`, `route_layers`
 /// and `errors`, in that order.
 ///
-/// The binding mounts it under the namespace `core` and sends its fragment at
-/// the top level of an observation, not under `extensions`. What describes one
+/// The binding mounts it under the namespace `core` and sends its fragment as
+/// `document.core`, like that of every other namespace. What describes one
 /// reply and not the app, the stability and the screenshot, is not in it: the
-/// binding adds both to the reply.
+/// binding puts both beside the document.
 class CorePerception extends StatelessComponent {
   /// Shows the capture that [semantics] holds, and what [readErrors] gives at
   /// each observation.

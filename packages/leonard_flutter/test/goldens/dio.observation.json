@@ -1,10 +1,11 @@
 {
-  "semantics": [
-    {"id": 1, "role": "text", "label": "Fetching users...", "rect": [0, 0, 320, 40]}
-  ],
-  "errors": [],
-  "stability": {"policy": "action_relative", "reason": "idle"},
-  "extensions": {
+  "document": {
+    "core": {
+      "semantics": [
+        {"id": 1, "role": "text", "label": "Fetching users...", "rect": [0, 0, 320, 40]}
+      ],
+      "errors": []
+    },
     "dio": {
       "in_flight": [],
       "recent_completed": [
@@ -12,5 +13,6 @@
          "path": "/users", "status": 200, "duration_ms": 142}
       ]
     }
-  }
+  },
+  "stability": {"policy": "action_relative", "reason": "idle"}
 }

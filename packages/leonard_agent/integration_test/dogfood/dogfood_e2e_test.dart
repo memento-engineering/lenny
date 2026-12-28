@@ -37,6 +37,8 @@ import 'package:leonard_agent/src/dogfood/observation_fixture.dart';
 import 'package:leonard_agent/src/dogfood/types.dart';
 import 'package:leonard_agent/src/provider/swift_infer/swift_infer_config.dart';
 import 'package:leonard_agent/src/provider/types.dart' show ToolDescriptor;
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 
 import '../../test/support/leonard_vm_service_fake.dart';
@@ -103,7 +105,7 @@ void main() {
     () async {
       final fake = LeonardVmServiceFake(
         handshakeResponse: <String, dynamic>{
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <dynamic>[],
         },
         observationBundle: ObservationFixture.empty().body,
@@ -177,7 +179,7 @@ void main() {
     () async {
       final fake = LeonardVmServiceFake(
         handshakeResponse: <String, dynamic>{
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <dynamic>[],
         },
         observationBundle: ObservationFixture.empty().body,
@@ -236,7 +238,7 @@ void main() {
     () async {
       final fake = LeonardVmServiceFake(
         handshakeResponse: <String, dynamic>{
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <dynamic>[],
         },
         observationBundle: ObservationFixture.empty().body,

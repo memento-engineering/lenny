@@ -10,6 +10,49 @@ import 'package:test/test.dart';
 import '../support/multi_host_fakes.dart';
 
 void main() {
+  test(
+    'a host of protocol version 2 stops a two-host session and is named',
+    () async {
+      final MultiHostSession session = MultiHostSession.forTest(
+        <VmServiceClient>[
+          clientOver(
+            RecordingVmService(
+              extensions: <Map<String, dynamic>>[
+                ext('core', <String>['tap']),
+              ],
+            ),
+          ),
+          clientOver(
+            RecordingVmService(
+              contractVersion: '2',
+              extensions: <Map<String, dynamic>>[
+                ext('native', <String>['tap']),
+              ],
+            ),
+          ),
+        ],
+      );
+
+      await expectLater(
+        session.start('goal', const LeonardConfig()),
+        throwsA(
+          isA<ProtocolVersionError>()
+              .having((ProtocolVersionError e) => e.host, 'host', 'host1')
+              .having(
+                (ProtocolVersionError e) => '$e',
+                'text',
+                allOf(
+                  contains('host1'),
+                  contains('version 2'),
+                  contains('version 3'),
+                ),
+              ),
+        ),
+      );
+      expect(() => session.handshake, throwsStateError);
+    },
+  );
+
   group('observe joins on all hosts (AC10)', () {
     test('one policy reaches both hosts; merged reflects both; slow host '
         'gates the turn', () async {
@@ -18,8 +61,7 @@ void main() {
           ext('core', <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'routes': <String>['/home'],
-          'extensions': <String, dynamic>{
+          'document': <String, dynamic>{
             'router': <String, dynamic>{'route': '/home'},
           },
         },
@@ -30,7 +72,7 @@ void main() {
         ],
         observeDelay: const Duration(milliseconds: 80),
         observation: <String, dynamic>{
-          'extensions': <String, dynamic>{
+          'document': <String, dynamic>{
             'native': <String, dynamic>{
               'fields': <String>['Email'],
             },
@@ -73,8 +115,10 @@ void main() {
             ext(ns, <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'semantics': <Object>[],
-          'extensions': <String, dynamic>{'a': fragment},
+          'document': <String, dynamic>{
+            'core': <String, dynamic>{'semantics': <Object>[]},
+            'a': fragment,
+          },
         },
       );
       final RecordingVmService second = RecordingVmService(
@@ -82,8 +126,10 @@ void main() {
           ext('native', <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'semantics': <Object>[],
-          'extensions': <String, dynamic>{'native': fragment},
+          'document': <String, dynamic>{
+            'core': <String, dynamic>{'semantics': <Object>[]},
+            'native': fragment,
+          },
         },
       );
       final MultiHostSession session = MultiHostSession.forTest(
@@ -103,15 +149,19 @@ void main() {
 
     test('a raised core budget types a large reply whole', () async {
       final Map<String, dynamic> large = <String, dynamic>{
-        'semantics': <Map<String, dynamic>>[
-          for (int i = 0; i < 700; i++)
-            <String, dynamic>{
-              'id': i,
-              'role': 'text',
-              'label': 'record $i ${'x' * 90}',
-              'rect': <int>[0, i, 100, i + 1],
-            },
-        ],
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'semantics': <Map<String, dynamic>>[
+              for (int i = 0; i < 700; i++)
+                <String, dynamic>{
+                  'id': i,
+                  'role': 'text',
+                  'label': 'record $i ${'x' * 90}',
+                  'rect': <int>[0, i, 100, i + 1],
+                },
+            ],
+          },
+        },
       };
       expect(
         utf8.encode(jsonEncode(large)).length,
@@ -129,7 +179,7 @@ void main() {
             ext('native', <String>['tap']),
           ],
           observation: <String, dynamic>{
-            'extensions': <String, dynamic>{
+            'document': <String, dynamic>{
               'native': <String, dynamic>{
                 'fields': <String>['Email'],
               },
@@ -161,7 +211,7 @@ void main() {
           ext('core', <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'extensions': <String, dynamic>{
+          'document': <String, dynamic>{
             'router': <String, dynamic>{'route': '/home'},
           },
         },
@@ -171,7 +221,7 @@ void main() {
           ext('native', <String>['tap']),
         ],
         observation: <String, dynamic>{
-          'extensions': <String, dynamic>{
+          'document': <String, dynamic>{
             'native': <String, dynamic>{
               'fields': <String>['Email'],
             },
@@ -196,10 +246,10 @@ void main() {
       // Both hosts now show other data. Each fragment diffs opaque, and a
       // `previous` that holds the FIRST observation's data proves the single
       // merged baseline advanced after the first observeWithDiff.
-      a.observation['extensions'] = <String, dynamic>{
+      a.observation['document'] = <String, dynamic>{
         'router': <String, dynamic>{'route': '/settings'},
       };
-      b.observation['extensions'] = <String, dynamic>{
+      b.observation['document'] = <String, dynamic>{
         'native': <String, dynamic>{
           'fields': <String>['Password'],
         },

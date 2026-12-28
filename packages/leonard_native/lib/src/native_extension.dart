@@ -2,13 +2,14 @@
 ///
 /// A stateful, self-watching extension — the same shape as `TmuxExtension` and
 /// the Flutter reference extensions: [initialize] connects the [NativeBackend]
-/// and subscribes to its [NativeBackend.watch] poll loop, keeping a live
-/// [NativeSnapshot] current, so the mounted perception reads it
-/// **synchronously** at each observation (the pull-free build invariant).
-/// There is no async work at observation time; the async I/O lives
-/// behind the backend seam. Tools (`tap`, `enter_text`, `press`, `swipe`)
-/// resolve a selector and act through the backend, then refresh the snapshot so
-/// the next observation reflects the action promptly.
+/// and subscribes to its [NativeBackend.watch] poll loop, keeping the last
+/// [NativeSnapshot] in a notifier that the mounted perception watches. A build
+/// reads it **synchronously** (the pull-free build invariant), and happens when
+/// a snapshot arrives and not at each observation. There is no async work at
+/// observation time; the async I/O lives behind the backend seam. Tools (`tap`,
+/// `enter_text`, `press`, `swipe`) resolve a selector and act through the
+/// backend, then refresh the snapshot so the next observation reflects the
+/// action promptly.
 library;
 
 import 'dart:async';
@@ -29,7 +30,7 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
   final NativeBackend backend;
 
   StreamSubscription<NativeSnapshot>? _sub;
-  NativeSnapshot? _live;
+  final _Snapshots _snapshots = _Snapshots();
   bool _refreshing = false;
   bool _disposed = false;
 
@@ -48,18 +49,27 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
   Future<void> initialize(ExtensionContext ctx) async {
     await backend.connect();
     _sub = backend.watch().listen(
-      (NativeSnapshot snap) {
-        _live = snap;
-      },
+      _show,
       // A transient poll error must not kill the host isolate; keep last-good.
       onError: (Object _) {},
       cancelOnError: false,
     );
-    _live = await backend.snapshot();
+    _show(await backend.snapshot());
+  }
+
+  /// The one way a snapshot reaches the perception. One that arrives after
+  /// [dispose] is dropped, because the notifier is disposed by then.
+  void _show(NativeSnapshot snapshot) {
+    if (_disposed) return;
+    _snapshots.show(snapshot);
   }
 
   @override
-  Component buildPerception() => _LivePerception(this);
+  Component buildPerception() =>
+      StateNotifierProvider<
+        StateNotifier<NativeSnapshot?>,
+        NativeSnapshot?
+      >.value(value: _snapshots, child: const NativePerception());
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -72,6 +82,7 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
     _disposed = true;
     await _sub?.cancel();
     _sub = null;
+    if (_snapshots.mounted) _snapshots.dispose();
     await backend.close();
   }
 
@@ -82,7 +93,7 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
     if (_disposed || _refreshing) return;
     _refreshing = true;
     try {
-      _live = await backend.snapshot();
+      _show(await backend.snapshot());
     } on Object {
       // Keep the last good snapshot on a transient gather failure.
     } finally {
@@ -93,7 +104,8 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
   /// Shared selector resolution: builds a [NativeSelector] from the tool args
   /// and delegates to [NativeBackend.resolve], which walks the chain
   /// resource-id (Android only) -> a11y-id -> label -> xpath -> rect-center.
-  /// iOS and macOS begin at a11y-id.
+  /// iOS and macOS begin at a11y-id. After [dispose] it resolves without a
+  /// cached snapshot.
   Future<NativeTarget?> resolveTarget(Map<String, Object?> args) {
     final NativeSelector sel = NativeSelector(
       resourceId: args['resource-id'] as String?,
@@ -102,23 +114,19 @@ class NativeExtension extends LeonardExtension with PerceptionExtension {
       xpath: args['xpath'] as String?,
       rect: (args['rect'] as List?)?.cast<int>(),
     );
-    return backend.resolve(sel, _live);
+    return backend.resolve(sel, _disposed ? null : _snapshots.last);
   }
 }
 
-/// Shows the snapshot the watcher holds at each observation, and nothing while
-/// there is none.
-class _LivePerception extends StatelessComponent {
-  const _LivePerception(this._ext);
+/// Holds the last snapshot, and null until the first one has arrived.
+final class _Snapshots extends StateNotifier<NativeSnapshot?> {
+  _Snapshots() : super(null);
 
-  final NativeExtension _ext;
+  /// The last snapshot, for a tool that resolves a selector.
+  NativeSnapshot? get last => state;
 
-  @override
-  Component build(BuildContext context) {
-    context.watch<ObservationTime>();
-    final NativeSnapshot? live = _ext._live;
-    return live == null ? const Fragment() : NativePerception(live);
-  }
+  /// Has the perception show [snapshot] from the next observation on.
+  void show(NativeSnapshot snapshot) => state = snapshot;
 }
 
 /// Shared selector-arg schema properties for the three selector-based tools.

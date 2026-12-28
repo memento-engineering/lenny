@@ -667,9 +667,10 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   ///
   /// Polls the framework signals + every extension's `busyState()`
   /// until [req]'s policy terminates, then captures the semantics tree and
-  /// reads the mounted perceptions: the core's members at the top level, then
-  /// `stability`, the screenshot when it was asked for, and one fragment for
-  /// each other namespace under `extensions.<namespace>`.
+  /// reads the mounted perceptions. The bundle holds one `document` with each
+  /// fragment under its namespace, the core's first under `core`. What
+  /// describes the bundle stands beside it: `stability`, then the screenshot
+  /// when it was asked for and could be taken.
   ///
   /// Waits for [extensionsReady] first. An extension that fails or shows
   /// nothing is left out. When the core shows no `semantics` list the request
@@ -709,20 +710,18 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     // Nothing is awaited between these two, so an observation that overlaps
     // this one cannot put its capture in between.
     _coreSemantics.show(snapshot);
-    final Map<String, Map<String, Object?>> fragments = tree.read();
+    final Map<String, Map<String, Object?>> document = tree.read();
 
-    final Map<String, Object?>? core = fragments.remove('core');
-    if (core == null || core['semantics'] is! List) {
+    if (document['core']?['semantics'] is! List) {
       throw StateError('the core observation shows no semantics');
     }
     final String? screenshot = req.includeScreenshot
         ? await (_screenshotCaptureForTesting ?? _captureScreenshotOrNull)()
         : null;
     return <String, Object?>{
-      ...core,
+      'document': document,
       'stability': stability.toJson(),
       if (screenshot != null) 'screenshot_png_b64': screenshot,
-      'extensions': fragments,
     };
   }
 

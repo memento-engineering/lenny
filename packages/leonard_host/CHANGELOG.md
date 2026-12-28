@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking:** the host speaks
+  protocol version 3. A reply of `get_stable_observation` holds one `document`
+  with every fragment under its namespace, in place of `extensions`, and
+  nothing else.
+  Migration: upgrade the host and the agent together, since an older
+  `leonard_agent` cannot read this reply. Where you read a raw reply, read
+  `document.<namespace>` in place of `extensions.<namespace>`.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.

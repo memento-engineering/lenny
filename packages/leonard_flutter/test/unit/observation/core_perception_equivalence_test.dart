@@ -58,7 +58,9 @@ Map<String, Object?> _coreFragment({
 void main() {
   test('golden anchor: the core shows the semantics and the errors of '
       'core.observation.json', () {
-    final Map<String, Object?> golden = _loadGolden('core');
+    final Map<String, Object?> golden =
+        (_loadGolden('core')['document']! as Map<String, Object?>)['core']!
+            as Map<String, Object?>;
 
     final Map<String, Object?> core = _coreFragment(
       snapshot: SemanticsSnapshot.forTesting(
@@ -71,10 +73,9 @@ void main() {
           .toList(growable: false),
     );
 
-    // The golden is a whole reply from before the route layers. Its stability
-    // and its extensions are no part of the core document.
+    // The golden is from before the route layers, so its core has none.
     const List<String> shared = <String>['semantics', 'errors'];
-    expect(golden.keys.where(shared.contains), shared);
+    expect(golden.keys, shared);
     expect(core.keys.where(shared.contains), shared);
     for (final String key in shared) {
       expect(

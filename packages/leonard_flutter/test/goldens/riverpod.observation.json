@@ -1,15 +1,17 @@
 {
-  "semantics": [
-    {"id": 1, "role": "text", "label": "3 items", "rect": [0, 0, 320, 40]}
-  ],
-  "errors": [],
-  "stability": {"policy": "action_relative", "reason": "idle"},
-  "extensions": {
+  "document": {
+    "core": {
+      "semantics": [
+        {"id": 1, "role": "text", "label": "3 items", "rect": [0, 0, 320, 40]}
+      ],
+      "errors": []
+    },
     "riverpod": {
       "invalidatable_providers": ["userListProvider", "authStateProvider"],
       "recent_state_changes": [
         {"provider_id": "userListProvider", "at_turn": 2}
       ]
     }
-  }
+  },
+  "stability": {"policy": "action_relative", "reason": "idle"}
 }
