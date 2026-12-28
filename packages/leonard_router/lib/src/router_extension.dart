@@ -37,6 +37,13 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
   /// fill the fragment's `stack`. With none, only the current route is known.
   final List<LeonardNavigatorObserver> navigatorObservers;
 
+  /// Counts what [navigatorObservers] report, for the perception to watch.
+  final RouteChanges _changes = RouteChanges();
+
+  /// Stops listening to [navigatorObservers], one for each.
+  final List<genesis.RemoveListener> _removeListeners =
+      <genesis.RemoveListener>[];
+
   @override
   String get namespace => 'router';
 
@@ -44,7 +51,14 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
   late final List<LeonardTool> tools = [_NavigateTool(this)];
 
   @override
-  Future<void> initialize(ExtensionContext ctx) async {}
+  Future<void> initialize(ExtensionContext ctx) async {
+    _stopListening();
+    for (final LeonardNavigatorObserver o in navigatorObservers) {
+      _removeListeners.add(
+        o.routes.addListener((_) => _changes.add(), fireImmediately: false),
+      );
+    }
+  }
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -53,7 +67,18 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
   Future<void> onActionExecuted(ExecutedAction action) async {}
 
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    // [_changes] is not disposed: the host may take its tree down after its
+    // extensions, and that tree still listens to it.
+    _stopListening();
+  }
+
+  void _stopListening() {
+    for (final genesis.RemoveListener remove in _removeListeners) {
+      remove();
+    }
+    _removeListeners.clear();
+  }
 
   /// Single source of truth for the route read shared by `router.navigate` and
   /// the perception's [RouteSnapshotAnchor]. Returns null when neither the
@@ -80,19 +105,46 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
     );
   }
 
+  /// Whether something the perception shows can change with no observer
+  /// reporting it, so that it has to be read at each observation: with no
+  /// observer, with a router delegate, when no observer is on the navigator
+  /// behind [navigatorKey], and when the current route or one an observer keeps
+  /// is page-based, because Flutter updates its page in place and tells nobody.
+  /// Public to the package so the perception can ask it.
+  bool readsAtEachObservation() {
+    if (navigatorObservers.isEmpty || routerDelegate != null) return true;
+    final NavigatorState? keyed = navigatorKey.currentState;
+    if (keyed == null) return true;
+    final bool observed = navigatorObservers.any(
+      (LeonardNavigatorObserver o) => identical(o.navigator, keyed),
+    );
+    if (!observed) return true;
+    return <Route<dynamic>?>[
+      // An observer installed after this route was pushed never heard of it.
+      _topRoute(),
+      for (final LeonardNavigatorObserver o in navigatorObservers)
+        ...o.routes.current,
+    ].any((Route<dynamic>? r) => r?.settings is Page<dynamic>);
+  }
+
   _CurrentRoute? _readCurrentRoute() {
-    final state = navigatorKey.currentState;
-    if (state == null) return null;
-    Route<dynamic>? top;
-    // Accepting the first route handed in visits only the top route and pops
-    // nothing: this reads the current route, never a stack.
-    state.popUntil((route) {
-      top = route;
-      return true;
-    });
+    final Route<dynamic>? top = _topRoute();
     final String? n = top?.settings.name;
     if (n == null) return null;
     return (name: n, arguments: routeArgumentsAsData(top!.settings.arguments));
+  }
+
+  /// The top route of the navigator behind [navigatorKey], or null while that
+  /// is not mounted.
+  Route<dynamic>? _topRoute() {
+    Route<dynamic>? top;
+    // Accepting the first route handed in visits only the top route and pops
+    // nothing: this reads the current route, never a stack.
+    navigatorKey.currentState?.popUntil((Route<dynamic> route) {
+      top = route;
+      return true;
+    });
+    return top;
   }
 
   _CurrentRoute? _readRouterDelegate() {
@@ -104,10 +156,15 @@ class RouterExtension extends LeonardExtension with PerceptionExtension {
   }
 
   @override
-  genesis.Component buildPerception() => RouterPerception(
-    RouteSnapshotAnchor(this),
-    navigatorObservers: navigatorObservers,
-  );
+  genesis.Component buildPerception() =>
+      genesis.StateNotifierProvider<RouteChanges, int>.value(
+        value: _changes,
+        child: RouterPerception(
+          RouteSnapshotAnchor(this),
+          navigatorObservers: navigatorObservers,
+          readsAtEachObservation: readsAtEachObservation,
+        ),
+      );
 }
 
 /// The current route's name and its arguments as data.

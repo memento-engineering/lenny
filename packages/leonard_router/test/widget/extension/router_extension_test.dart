@@ -29,12 +29,40 @@ Map<String, Object?>? _harvestOrNull(RouterExtension extension) {
 Map<String, Object?> _harvest(RouterExtension extension) =>
     _harvestOrNull(extension)!;
 
-Widget _app(GlobalKey<NavigatorState> key) => WidgetsApp(
+/// Initializes [extension] and keeps its perception mounted in one
+/// [ObservationTree] until the test ends, as a host does. The test fails when
+/// anything was logged by then.
+Future<ObservationTree> _mount(RouterExtension extension) async {
+  await extension.initialize(ExtensionContext(namespace: 'router'));
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'router': extension.buildPerception,
+    },
+    log: logged.add,
+  );
+  addTearDown(() {
+    tree.dispose();
+    expect(logged, isEmpty);
+  });
+  return tree;
+}
+
+Widget _app(
+  GlobalKey<NavigatorState> key, {
+  List<NavigatorObserver> observers = const <NavigatorObserver>[],
+  Widget home = const SizedBox.shrink(),
+}) => WidgetsApp(
   navigatorKey: key,
+  navigatorObservers: observers,
   color: const Color(0xFF000000),
   initialRoute: '/',
   onGenerateRoute: (s) => switch (s.name) {
-    '/' || '/settings' => PageRouteBuilder<void>(
+    '/' => PageRouteBuilder<void>(
+      settings: s,
+      pageBuilder: (_, __, ___) => home,
+    ),
+    '/settings' => PageRouteBuilder<void>(
       settings: s,
       pageBuilder: (_, __, ___) => const SizedBox.shrink(),
     ),
@@ -82,6 +110,7 @@ class _FakeCountingRouterExtension extends RouterExtension {
     required super.navigatorKey,
     super.routerDelegate,
     super.navigate,
+    super.navigatorObservers,
   });
 
   int readSnapshotCalls = 0;
@@ -360,6 +389,220 @@ void main() {
       routerDelegate: _FakeDelegate(null),
     );
     expect(_harvestOrNull(p), isNull);
+  });
+
+  group('when the router is built', () {
+    testWidgets('a second observation with no navigation does not build the '
+        'router', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      await t.pumpWidget(_app(k, observers: [o]));
+      final p = _FakeCountingRouterExtension(
+        navigatorKey: k,
+        navigatorObservers: [o],
+      );
+      final ObservationTree tree = await _mount(p);
+
+      final Map<String, Object?> first = tree.read()['router']!;
+      final int reads = p.readSnapshotCalls;
+      expect(first['current_route_name'], '/');
+
+      expect(tree.read()['router'], first);
+      expect(tree.read()['router'], first);
+      expect(p.readSnapshotCalls, reads);
+    });
+
+    testWidgets('a tree mounted before the navigator stops reading at each '
+        'observation once it is up', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      final p = _FakeCountingRouterExtension(
+        navigatorKey: k,
+        navigatorObservers: [o],
+      );
+      final ObservationTree tree = await _mount(p);
+
+      final int mounted = p.readSnapshotCalls;
+      expect(tree.read(), isNot(contains('router')));
+      expect(p.readSnapshotCalls, mounted + 1);
+      expect(tree.read(), isNot(contains('router')));
+      expect(p.readSnapshotCalls, mounted + 2);
+
+      await t.pumpWidget(_app(k, observers: [o]));
+
+      expect(tree.read()['router']!['current_route_name'], '/');
+      final int up = p.readSnapshotCalls;
+      expect(tree.read()['router']!['current_route_name'], '/');
+      expect(p.readSnapshotCalls, up);
+    });
+
+    testWidgets('a push and a pop between two observations are shown at the '
+        'second', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      await t.pumpWidget(_app(k, observers: [o]));
+      final ObservationTree tree = await _mount(
+        RouterExtension(navigatorKey: k, navigatorObservers: [o]),
+      );
+      final Map<String, Object?> before = tree.read()['router']!;
+      expect(before['current_route_name'], '/');
+      expect(before['stack'], ['/']);
+
+      unawaited(k.currentState!.pushNamed('/settings'));
+      await t.pumpAndSettle();
+      final Map<String, Object?> pushed = tree.read()['router']!;
+      expect(pushed['current_route_name'], '/settings');
+      expect(pushed['stack'], ['/', '/settings']);
+
+      k.currentState!.pop();
+      await t.pumpAndSettle();
+      final Map<String, Object?> popped = tree.read()['router']!;
+      expect(popped['current_route_name'], '/');
+      expect(popped['stack'], ['/']);
+    });
+
+    testWidgets('a router delegate is read at each observation', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      await t.pumpWidget(_app(k, observers: [o]));
+      // With no name on top, the current route comes from the delegate.
+      unawaited(
+        k.currentState!.push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final delegate = _FakeDelegate('/cart');
+      final ObservationTree tree = await _mount(
+        RouterExtension(
+          navigatorKey: k,
+          routerDelegate: delegate,
+          navigatorObservers: [o],
+        ),
+      );
+      // Nothing but the delegate asks for the read at each observation.
+      expect(
+        RouterExtension(
+          navigatorKey: k,
+          navigatorObservers: [o],
+        ).readsAtEachObservation(),
+        isFalse,
+      );
+      expect(tree.read()['router']!['current_route_name'], '/cart');
+
+      delegate.setConfiguration('/checkout');
+
+      expect(tree.read()['router']!['current_route_name'], '/checkout');
+    });
+
+    testWidgets('a push on a keyed navigator with no observer is shown at the '
+        'next observation', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      await t.pumpWidget(
+        _app(
+          k,
+          home: Navigator(
+            observers: [o],
+            onGenerateRoute: (s) => PageRouteBuilder<void>(
+              settings: s,
+              pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      expect(o.navigator, isNotNull);
+      expect(o.navigator, isNot(same(k.currentState)));
+      final ObservationTree tree = await _mount(
+        RouterExtension(navigatorKey: k, navigatorObservers: [o]),
+      );
+      expect(tree.read()['router']!['current_route_name'], '/');
+
+      unawaited(k.currentState!.pushNamed('/settings'));
+      await t.pumpAndSettle();
+
+      expect(tree.read()['router']!['current_route_name'], '/settings');
+    });
+
+    testWidgets('with no observer the router is built at each observation and '
+        'has no stack', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      await t.pumpWidget(_app(k));
+      final p = _FakeCountingRouterExtension(navigatorKey: k);
+      final ObservationTree tree = await _mount(p);
+
+      for (var i = 0; i < 2; i++) {
+        final int reads = p.readSnapshotCalls;
+        final Map<String, Object?> f = tree.read()['router']!;
+        expect(p.readSnapshotCalls, reads + 1);
+        expect(f['current_route_name'], '/');
+        expect(f, isNot(contains('stack')));
+      }
+    });
+
+    testWidgets('the router is left out until a route is known with an '
+        'observer installed', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      final ObservationTree tree = await _mount(
+        RouterExtension(navigatorKey: k, navigatorObservers: [o]),
+      );
+      expect(tree.read(), isNot(contains('router')));
+
+      await t.pumpWidget(_app(k, observers: [o]));
+
+      expect(tree.read(), contains('router'));
+    });
+
+    testWidgets('after dispose a route change does not build the router', (
+      t,
+    ) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      await t.pumpWidget(_app(k, observers: [o]));
+      final p = _FakeCountingRouterExtension(
+        navigatorKey: k,
+        navigatorObservers: [o],
+      );
+      final ObservationTree tree = await _mount(p);
+      await p.initialize(ExtensionContext(namespace: 'router'));
+      expect(o.routes.hasListeners, isTrue);
+      tree.read();
+      final int reads = p.readSnapshotCalls;
+
+      await p.dispose();
+      expect(o.routes.hasListeners, isFalse);
+      unawaited(k.currentState!.pushNamed('/settings'));
+      await t.pumpAndSettle();
+      tree.read();
+
+      expect(p.readSnapshotCalls, reads);
+    });
+
+    testWidgets('arguments changed in place are shown as they were at the last '
+        'route change', (t) async {
+      final k = GlobalKey<NavigatorState>();
+      final o = LeonardNavigatorObserver();
+      await t.pumpWidget(_app(k, observers: [o]));
+      final ObservationTree tree = await _mount(
+        RouterExtension(navigatorKey: k, navigatorObservers: [o]),
+      );
+      final args = <String, Object?>{'tab': 'profile'};
+      unawaited(k.currentState!.pushNamed('/settings', arguments: args));
+      await t.pumpAndSettle();
+      expect(tree.read()['router']!['arguments'], {'tab': 'profile'});
+
+      args['tab'] = 'billing';
+      expect(tree.read()['router']!['arguments'], {'tab': 'profile'});
+
+      unawaited(k.currentState!.pushNamed('/settings'));
+      await t.pumpAndSettle();
+      k.currentState!.pop();
+      await t.pumpAndSettle();
+      expect(tree.read()['router']!['arguments'], {'tab': 'billing'});
+    });
   });
 
   group('route arguments as data', () {
