@@ -56,6 +56,9 @@ Both spellings remain synchronous. `buildPerception()` and every Genesis
 Keep watchers and polling in `initialize()`, and use
 `prepareForObservation()` only to publish already-buffered state.
 
+A later release removes that hook and builds a perception once: see
+[`kept-mounted-observations.md`](kept-mounted-observations.md).
+
 ## Flutter collisions
 
 Flutter owns its own `Widget`, `Element`, and `BuildContext`. Keep those names

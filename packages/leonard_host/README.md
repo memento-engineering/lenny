@@ -12,6 +12,11 @@ await host.install(); // registers ext.leonard.core.handshake,
                       // core.get_stable_observation, and a per-tool extension.
 ```
 
+The first request initializes the extensions and mounts what each one's
+`buildPerception()` returns in one observation tree. The host keeps that tree for
+the life of the process, so each perception is built once and a `State` in it
+lasts from one observation to the next.
+
 Run the hosting program with the VM service enabled (e.g.
 `dart run --enable-vm-service`); the driver connects to the printed `ws://…/ws`.
 

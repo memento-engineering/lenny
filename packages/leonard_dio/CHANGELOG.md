@@ -2,15 +2,22 @@
 
 ## Unreleased
 
-- Needs `genesis_tree` 0.7.0-dev.2 or newer.
+- **Breaking:** an extension builds its perception once, and the host keeps it
+  mounted. `buildPerception()` is called one time, and `prepareForObservation()`
+  and `isPerceptionIdle()` are gone from `PerceptionExtension`.
+  Migration: read state in the component's `build` and not in
+  `buildPerception()`; build `const Fragment()` when there is nothing to show;
+  watch `ObservationTime` for anything read at the moment of the observation;
+  and record a change when it happens.
+- Needs `genesis_tree` 0.7.0-dev.3 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.
   Migration for an extension author: extend `StatelessComponent` and take a
   `BuildContext` in place of `StatelessPerception` and `PerceptionContext`;
   import `Node` and `Field` from `package:genesis_tree/data.dart`; put a list
   or a map in a `JsonData`, because a `Field` now takes only a scalar; and read
-  a component with `PerceptionReader` in place of mounting and serializing it
-  by hand.
+  a component with `ObservationTree` in place of mounting and serializing it by
+  hand.
 
 ## 0.4.1
 

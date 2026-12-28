@@ -6,7 +6,7 @@ next to a renderer that turns a tree into data, so an extension depends on
 
 ```yaml
 dependencies:
-  genesis_tree: ^0.7.0-dev.2
+  genesis_tree: ^0.7.0-dev.3
 ```
 
 Use the hosted constraint; do not commit an exact pin or a path override.
@@ -23,10 +23,14 @@ returns `Seed` keeps working.
 | `PerceptionContext` | `BuildContext`, in `package:genesis_tree/genesis_tree.dart` |
 | `Node`, `Field` | the same names, in `package:genesis_tree/data.dart` |
 | a `Field` that holds a list or a map | `JsonData(name, value)`, in `package:genesis_tree/data.dart` |
-| `PerceptionOwner` with `serializePerceptionFragment` | `PerceptionReader.read`, in `package:leonard_contract/leonard_contract.dart` |
-| `projectPerceptionTree` | `PerceptionReader.project`, in `package:leonard_contract/leonard_contract.dart` |
+| `PerceptionOwner` with `serializePerceptionFragment` | `ObservationTree.read`, in `package:leonard_contract/leonard_contract.dart` |
+| `projectPerceptionTree` | `ObservationTree.project`, in `package:leonard_contract/leonard_contract.dart` |
 
-`package:leonard_flutter/contract.dart` exports `PerceptionReader` too.
+`package:leonard_flutter/contract.dart` exports `ObservationTree` too.
+
+A host now builds an extension's component once and keeps it mounted. What that
+asks of an extension is in
+[`kept-mounted-observations.md`](kept-mounted-observations.md).
 
 ```dart
 import 'package:genesis_tree/data.dart';
@@ -66,18 +70,19 @@ others.
 
 ## Reading a fragment in a test
 
-`PerceptionReader` mounts the component, reads it and takes it down again:
+`ObservationTree` mounts the component and reads it as often as you ask:
 
 ```dart
-final reader = PerceptionReader();
-try {
-  expect(reader.read(extension.buildPerception()), <String, Object?>{
-    'paused': false,
-    'jobs': <Object?>[],
-  });
-} finally {
-  reader.dispose();
-}
+final tree = ObservationTree(
+  sources: {'queue': extension.buildPerception},
+  log: printOnFailure,
+);
+addTearDown(tree.dispose);
+
+expect(tree.read()['queue'], <String, Object?>{
+  'paused': false,
+  'jobs': <Object?>[],
+});
 ```
 
 ## Files that also import Flutter

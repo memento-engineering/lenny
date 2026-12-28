@@ -10,6 +10,21 @@ final List<String> _removed = <List<String>>[
   <String>['flushPending', 'At'],
 ].map((List<String> parts) => parts.join()).toList();
 
+/// The last version each package released before a perception was built once.
+const Map<String, String> _lastReleased = <String, String>{
+  'leonard_contract': '0.3.0',
+  'leonard_dio': '0.4.1',
+  'leonard_flutter': '0.4.5-dev.4',
+  'leonard_host': '0.2.4',
+  'leonard_native': '0.6.1',
+  'leonard_riverpod': '0.4.1',
+  'leonard_router': '0.6.0-dev.1',
+  'leonard_tmux': '0.3.0',
+};
+
+const String _announcement =
+    '- **Breaking:** an extension builds its perception once';
+
 void main() {
   final Directory root = _repositoryRoot();
 
@@ -21,6 +36,36 @@ void main() {
       for (final File file in files)
         for (final String name in _namedIn(file)) '${file.path} names $name',
     ], isEmpty);
+  });
+
+  test('the guide and the agent manual name no removed perception member', () {
+    for (final String path in const <String>[
+      'docs/extension_authoring_guide.md',
+      'AGENTS.md',
+    ]) {
+      expect(_namedIn(File('${root.path}/$path')), isEmpty, reason: path);
+    }
+  });
+
+  test('each changelog announces the perception that is built once', () {
+    _lastReleased.forEach((String package, String version) {
+      final String path = 'packages/$package/CHANGELOG.md';
+      final List<String> lines = File('${root.path}/$path').readAsLinesSync();
+      final List<int> announced = <int>[
+        for (final (int index, String line) in lines.indexed)
+          if (line.startsWith(_announcement)) index,
+      ];
+
+      expect(announced, hasLength(1), reason: path);
+      // The version below and not the word above, which a release replaces.
+      final int newest = lines.indexWhere(
+        (String line) => line.startsWith('## '),
+      );
+      final int released = lines.indexOf('## $version');
+      expect(released, isNonNegative, reason: '$path has no $version');
+      expect(announced.single, greaterThan(newest), reason: path);
+      expect(announced.single, lessThan(released), reason: path);
+    });
   });
 }
 

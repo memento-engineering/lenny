@@ -7,8 +7,9 @@ it pulls in no Flutter.
 It does the two things a Leonard extension does through `leonard_contract`:
 
 - **Perceive** — `initialize()` starts a poll watcher that keeps a cached
-  `TmuxObservation` current. Synchronous `buildPerception()` projects that
-  cache into a Genesis `Component` tree under the `tmux` namespace.
+  `TmuxObservation` current. `buildPerception()` hands over one Genesis
+  `Component`, which stays mounted and reads that cache at each observation, under
+  the `tmux` namespace.
 - **Act** — contributes `tmux.send_keys` and `tmux.new_session` tools. Each
   tool drives the underlying tmux verb and refreshes the cache afterward.
 
@@ -27,16 +28,18 @@ await tmux.initialize(ExtensionContext(namespace: 'tmux'));
 final create = tmux.tools.firstWhere((tool) => tool.name == 'new_session');
 await create.call({'name': 'agent'});
 
-final reader = PerceptionReader();
-final fragment = reader.read(tmux.buildPerception());
-reader.dispose();
-print(fragment); // sessions / panes / recent_output
+final tree = ObservationTree(
+  sources: {tmux.namespace: tmux.buildPerception},
+  log: print,
+);
+print(tree.read()['tmux']); // sessions / panes / recent_output
+tree.dispose();
 ```
 
 ## Dependency wiring
 
 Both Genesis dependencies are hosted releases. Extension packages should use
-`genesis_tree: ^0.7.0-dev.2` and avoid committed path overrides.
+`genesis_tree: ^0.7.0-dev.3` and avoid committed path overrides.
 
 ## Live example
 

@@ -104,7 +104,7 @@ Leonard lets an LLM perceive and drive a *running* Dart program over the VM
 service. Layering (low → high):
 
 - **`leonard_contract`** — pure-Dart extension contract: `LeonardExtension` /
-  `LeonardTool`, the `PerceptionExtension` mixin (`buildPerception() → Seed`),
+  `LeonardTool`, the `PerceptionExtension` mixin (`buildPerception() → Component`),
   `ExtensionRegistry`, and the tool-dispatch/param-decode helpers. No Flutter.
 - **Hosts** serve the `ext.leonard.*` VM-service surface (handshake,
   `get_stable_observation`, per-tool dispatch) from a set of extensions:
@@ -132,7 +132,20 @@ service. Layering (low → high):
 ### Perception is pull-free: build synchronously, watch out-of-band
 
 A perception never gathers or performs I/O at observation time.
-`buildPerception()` is a **synchronous** read of already-current in-memory
+`PerceptionExtension` has one member, `buildPerception()`, which hands the host
+one component. Three rules hold for it:
+
+1. The component is built once and stays mounted: the host calls
+   `buildPerception()` one time and reads the mounted component at each
+   observation. Read state in the component's `build`, never in
+   `buildPerception()`.
+2. An extension with nothing to show builds `const Fragment()`, and its namespace
+   is left out.
+3. A value that depends on the moment of the read comes from
+   `context.watch<ObservationTime>()`. A component that reads plain state, which
+   tells nobody when it changes, watches it too.
+
+The component's `build` is a **synchronous** read of already-current in-memory
 state. Whatever is observed — Flutter widget state, a Riverpod container, an
 external process — is tracked by an **out-of-band watcher** (a listener, stream
 subscription, or poll loop) that keeps a live snapshot current. The watcher's
@@ -149,12 +162,12 @@ leaks the source's latency into the observation hot path and forces every host
 and consumer to be async.
 
 Precedents:
-- `RiverpodLeonardExtension` — a `ProviderObserver` watches the container;
-  `buildPerception()` reads the live observer state (`prepareForObservation()`
-  just drains pending changes).
+- `RiverpodLeonardExtension` — a `ProviderObserver` watches the container and
+  records each change when it happens; the component reads the live observer
+  state.
 - `TmuxExtension` (`leonard_tmux`) — `initialize()` subscribes to a
   `genesis_tmux` `PollObservationSource`; `TmuxEvent`s refresh a cached
-  `TmuxObservation`; `buildPerception()` reads it sync.
+  `TmuxObservation`; the component reads it sync.
 
 Canonically this is a `genesis_tree` substrate invariant — it governs every
 `Seed`/`Branch` (not just perceptions), the same way Flutter's synchronous
