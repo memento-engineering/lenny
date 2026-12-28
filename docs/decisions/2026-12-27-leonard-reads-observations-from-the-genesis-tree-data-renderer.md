@@ -11,7 +11,7 @@ register:
   surfaces:
     - "packages/*/pubspec.yaml"
     - "packages/*/example/*/pubspec.yaml"
-    - "packages/leonard_contract/lib/src/perception_reader.dart"
+    - "packages/leonard_contract/lib/src/observation_tree.dart"
     - "packages/leonard_flutter/lib/src/binding/leonard_binding.dart"
     - "packages/leonard_host/lib/src/exploration_host.dart"
   obsoletes: []
@@ -19,6 +19,7 @@ register:
     - "adr-0002-perception-migration"
   obsoleted-by: null
   updated-by:
+    - a-host-keeps-one-observation-tree-mounted
     - the-app-sends-an-observation-whole-and-the-agent-cuts-it
     - the-core-reports-route-layers-only
   bead: "lenny-yoh91"
