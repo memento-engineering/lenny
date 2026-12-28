@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:leonard_dio/leonard_dio.dart';
 import 'package:leonard_flutter/contract.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
 class _HangingAdapter implements HttpClientAdapter {
   final Map<String, Completer<ResponseBody>> pending =
@@ -60,16 +61,27 @@ Future<void> _pumpUntil(
   }
 }
 
-/// Harvest the dio extension's observation fragment via the perception path,
-/// exactly as the binding's single observation loop does.
-Map<String, Object?> _harvest(LeonardDioExtension extension) {
-  final PerceptionReader reader = PerceptionReader();
+/// Reads [extension] once through an [ObservationTree], as a host does. Null when
+/// it shows nothing, and a failure of the test when anything was logged.
+Map<String, Object?>? _harvestOrNull(LeonardDioExtension extension) {
+  final List<String> logged = <String>[];
+  final ObservationTree tree = ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'dio': extension.buildPerception,
+    },
+    log: logged.add,
+  );
   try {
-    return reader.read(extension.buildPerception());
+    final Map<String, Object?>? fragment = tree.read()['dio'];
+    expect(logged, isEmpty);
+    return fragment;
   } finally {
-    reader.dispose();
+    tree.dispose();
   }
 }
+
+Map<String, Object?> _harvest(LeonardDioExtension extension) =>
+    _harvestOrNull(extension)!;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -81,10 +93,28 @@ void main() {
     expect(p.tools.single.name, 'cancel_in_flight');
   });
 
-  test('isPerceptionIdle is true when idle', () async {
-    final (p, _, _) = _make();
+  test('the namespace is absent while there is nothing to show and present '
+      'afterwards', () async {
+    final (p, dio, adapter) = _make();
     await _init(p);
-    expect(p.isPerceptionIdle(), isTrue);
+    final List<String> logged = <String>[];
+    final ObservationTree tree = ObservationTree(
+      sources: <String, genesis.Component Function()>{'dio': p.buildPerception},
+      log: logged.add,
+    );
+    addTearDown(tree.dispose);
+
+    expect(tree.read(), isNot(contains('dio')));
+
+    unawaited(
+      dio.get<dynamic>('https://api.example.com/x').catchError((Object _) {
+        return Response<dynamic>(requestOptions: RequestOptions(path: ''));
+      }),
+    );
+    await _pumpUntil(() => adapter.pending.isNotEmpty);
+
+    expect(tree.read()['dio']!['in_flight'], hasLength(1));
+    expect(logged, isEmpty);
   });
 
   test('busyState reports busy with reason while pending', () async {
@@ -113,7 +143,6 @@ void main() {
       }),
     );
     await _pumpUntil(() => adapter.pending.isNotEmpty);
-    expect(p.isPerceptionIdle(), isFalse);
     final frag = _harvest(p);
     final entry = (frag['in_flight']! as List).single as Map<String, Object?>;
     expect(entry['host'], 'api.example.com');
