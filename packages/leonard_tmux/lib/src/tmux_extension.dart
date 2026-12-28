@@ -3,18 +3,18 @@
 /// A stateful, self-watching extension — the same shape as the Flutter
 /// reference extensions (riverpod/dio): [initialize] subscribes to a
 /// genesis_tmux [ObservationSource] and keeps a live [TmuxObservation]
-/// current off the [TmuxEvent] stream, so [buildPerception] reads it
-/// **synchronously**. There is no async work at observation time; the async
-/// I/O lives in the watcher (started in [initialize]) exactly as riverpod's
-/// observer accrues changes out-of-band. Tools (`send_keys`, `new_session`)
+/// current off the [TmuxEvent] stream, so the mounted perception reads it
+/// **synchronously** at each observation. There is no async work at
+/// observation time; the async I/O lives in the watcher (started in
+/// [initialize]) exactly as riverpod's observer accrues changes out-of-band. Tools (`send_keys`, `new_session`)
 /// dispatch to the underlying genesis_tmux verbs and refresh the snapshot so
 /// the next observation reflects the action promptly.
 library;
 
 import 'dart:async';
 
-import 'package:genesis_tree/genesis_tree.dart' show Component;
 import 'package:genesis_tmux/genesis_tmux.dart';
+import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 
 import 'tmux_observation.dart';
@@ -66,16 +66,8 @@ class TmuxExtension extends LeonardExtension with PerceptionExtension {
     await _refresh();
   }
 
-  /// Pre-build seam: a no-op. The watcher keeps [_live] current out-of-band,
-  /// so observation is a pure synchronous read.
   @override
-  void prepareForObservation() {}
-
-  @override
-  bool isPerceptionIdle() => _live == null;
-
-  @override
-  Component buildPerception() => TmuxPerception(_live!);
+  Component buildPerception() => _LivePerception(this);
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -111,6 +103,21 @@ class TmuxExtension extends LeonardExtension with PerceptionExtension {
     } finally {
       _refreshing = false;
     }
+  }
+}
+
+/// Shows the snapshot the watcher holds at each observation, and nothing while
+/// there is none.
+class _LivePerception extends StatelessComponent {
+  const _LivePerception(this._ext);
+
+  final TmuxExtension _ext;
+
+  @override
+  Component build(BuildContext context) {
+    context.watch<ObservationTime>();
+    final live = _ext._live;
+    return live == null ? const Fragment() : TmuxPerception(live);
   }
 }
 

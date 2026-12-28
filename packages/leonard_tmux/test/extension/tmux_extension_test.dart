@@ -28,13 +28,14 @@ FakeTmuxExecutor _populatedFake() => FakeTmuxExecutor()
     return null; // everything else: default success
   };
 
-Map<String, Object?> _fragment(TmuxExtension ext) {
-  final reader = PerceptionReader();
-  try {
-    return reader.read(ext.buildPerception());
-  } finally {
-    reader.dispose();
-  }
+/// A tree over [ext], as a host keeps one.
+ObservationTree _tree(TmuxExtension ext) {
+  final tree = ObservationTree(
+    sources: {'tmux': ext.buildPerception},
+    log: printOnFailure,
+  );
+  addTearDown(tree.dispose);
+  return tree;
 }
 
 void main() {
@@ -49,15 +50,16 @@ void main() {
     expect(sendKeys.inputSchema.raw['required'], <String>['pane', 'text']);
   });
 
-  test('idle before initialize; stateful perception after', () async {
+  test('the namespace is absent while there is nothing to show and present '
+      'afterwards', () async {
     final ext = TmuxExtension(_client(_populatedFake()));
-    expect(ext.isPerceptionIdle(), isTrue);
+    final tree = _tree(ext);
+    expect(tree.read(), isEmpty);
 
     await ext.initialize(ExtensionContext(namespace: 'tmux'));
     addTearDown(ext.dispose);
 
-    expect(ext.isPerceptionIdle(), isFalse);
-    final data = _fragment(ext);
+    final data = tree.read()['tmux']!;
     expect(data['socket'], '-L s');
     expect(data['session_count'], 1);
     expect(data['pane_count'], 1);
