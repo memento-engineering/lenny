@@ -121,7 +121,7 @@ void main() {
     test('a fragment JSON cannot hold costs only its own extension', () async {
       final host = ExplorationHost(
         extensions: <LeonardExtension>[
-          _UndecodableExtension(),
+          _UndecodableExtension(JsonData('at', DateTime(2020))),
           _DemoExtension(),
         ],
       );
@@ -130,6 +130,57 @@ void main() {
       final extensions = value['extensions'] as Map;
       expect(extensions['demo'], <String, Object?>{'count': 0});
       expect(extensions.containsKey('undecodable'), isFalse);
+    });
+
+    test('a NaN in one fragment costs only its own extension', () async {
+      final List<String> log = <String>[];
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[
+          _UndecodableExtension(const Field('ratio', double.nan)),
+          _DemoExtension(),
+        ],
+        logger: log.add,
+      );
+
+      expect(await _extensions(host), <String, Object?>{
+        'demo': <String, Object?>{'count': 0},
+      });
+      expect(log.single, startsWith('perception of undecodable failed: '));
+    });
+
+    test('ten observations build each perception once', () async {
+      final demo = _DemoExtension();
+      final host = ExplorationHost(extensions: <LeonardExtension>[demo]);
+
+      for (int i = 0; i < 10; i++) {
+        expect((await _extensions(host)).keys, <String>['demo']);
+      }
+
+      expect(demo.buildPerceptionCalls, 1);
+      expect(demo.initializeCalls, 1);
+    });
+
+    test('a kept tree shows the state of the moment', () async {
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[_DemoExtension()],
+      );
+      expect((await _extensions(host))['demo'], <String, Object?>{'count': 0});
+
+      await host.invokeToolJson('demo.bump', <String, String>{'by': '3'});
+
+      expect((await _extensions(host))['demo'], <String, Object?>{'count': 3});
+    });
+
+    test('two first calls at once mount one tree', () async {
+      final demo = _DemoExtension();
+      final host = ExplorationHost(extensions: <LeonardExtension>[demo]);
+
+      final Future<String> handshake = host.handshakeJson();
+      final Future<String> observation = host.observationJson();
+      await Future.wait(<Future<String>>[handshake, observation]);
+
+      expect(demo.initializeCalls, 1);
+      expect(demo.buildPerceptionCalls, 1);
     });
 
     test('invoking an unknown tool throws ArgumentError', () async {
@@ -144,10 +195,19 @@ void main() {
   });
 }
 
+/// The `extensions` of one observation of [host].
+Future<Map<String, Object?>> _extensions(ExplorationHost host) async {
+  final value =
+      (jsonDecode(await host.observationJson()) as Map)['value'] as Map;
+  return (value['extensions'] as Map).cast<String, Object?>();
+}
+
 /// A perception+tools extension: `bump` mutates a counter that the
 /// observation fragment projects.
 class _DemoExtension extends LeonardExtension with PerceptionExtension {
   int _count = 0;
+  int initializeCalls = 0;
+  int buildPerceptionCalls = 0;
 
   @override
   String get namespace => 'demo';
@@ -156,7 +216,9 @@ class _DemoExtension extends LeonardExtension with PerceptionExtension {
   List<LeonardTool> get tools => <LeonardTool>[_BumpTool(this)];
 
   @override
-  Future<void> initialize(ExtensionContext ctx) async {}
+  Future<void> initialize(ExtensionContext ctx) async {
+    initializeCalls++;
+  }
 
   @override
   Future<BusyState> busyState() async => BusyState.idle;
@@ -168,21 +230,33 @@ class _DemoExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 
   @override
-  Component buildPerception() => _DemoPerception(_count);
+  Component buildPerception() {
+    buildPerceptionCalls++;
+    return _DemoPerception(this);
+  }
 }
 
 class _DemoPerception extends StatelessComponent {
-  const _DemoPerception(this.count);
+  const _DemoPerception(this.extension);
 
-  final int count;
+  final _DemoExtension extension;
 
   @override
-  Component build(BuildContext ctx) =>
-      Node('demo', children: <Component>[Field('count', count)]);
+  Component build(BuildContext ctx) {
+    ctx.watch<ObservationTime>();
+    return Node(
+      'demo',
+      children: <Component>[Field('count', extension._count)],
+    );
+  }
 }
 
 /// A perception extension whose fragment holds a value JSON cannot hold.
 class _UndecodableExtension extends LeonardExtension with PerceptionExtension {
+  _UndecodableExtension(this.child);
+
+  final Component child;
+
   @override
   String get namespace => 'undecodable';
 
@@ -202,10 +276,8 @@ class _UndecodableExtension extends LeonardExtension with PerceptionExtension {
   Future<void> dispose() async {}
 
   @override
-  Component buildPerception() => Node(
-    'undecodable',
-    children: <Component>[JsonData('at', DateTime(2020))],
-  );
+  Component buildPerception() =>
+      Node('undecodable', children: <Component>[child]);
 }
 
 class _BumpTool extends LeonardTool {
