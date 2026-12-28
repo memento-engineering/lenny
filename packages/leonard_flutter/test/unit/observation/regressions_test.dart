@@ -354,84 +354,45 @@ void main() {
     });
   });
 
-  group('DiagnosticsIsolation', () {
-    test('a value JSON cannot hold costs no extension its place in the '
-        'diagnostics tree', () async {
-      if (!kDebugMode) return;
-      await Future<void>.delayed(Duration.zero);
-      final Map<String, Object?> out =
-          jsonDecode(
-                await binding.invokeServiceExtension(
-                  'ext.leonard.core.get_diagnostics_tree',
-                  const <String, String>{},
-                ),
-              )
-              as Map<String, Object?>;
-      // Untruncated, so an extension missing here was left out by the throw.
-      expect(out['truncated'], isFalse);
-      final genesis.TreeSnapshot snapshot = genesis.TreeSnapshot.fromJson(
-        out['diagnostics_tree']! as Map<String, Object?>,
-      );
-      final List<List<String>> properties = <List<String>>[
-        for (final genesis.TreeNode child in snapshot.root.children)
-          <String>[
-            for (final genesis.DiagnosticsProperty p in child.properties)
-              p.name,
-          ],
-      ];
-      // Core, the extension with the value, then the two registered after it.
-      // The thrower has no component and so no node.
-      expect(properties, hasLength(4));
-      expect(properties[0], contains('route_layers'));
-      expect(properties[1], <String>['at']);
-      expect(properties[2], <String>['ok']);
-      expect(properties[3], <String>['payload']);
-    });
-  });
+  group('DumpTree', () {
+    const String dumpExt = 'ext.leonard.core.dump_tree';
+    const Map<String, String> none = <String, String>{'policy': 'none'};
 
-  group('DiagnosticsHotPathRegression', () {
-    test('get_stable_observation carries no diagnostics_tree key and stays '
-        'byte-identical across a get_diagnostics_tree call', () async {
+    Future<Map<String, Object?>> call(
+      String name, [
+      Map<String, String> params = const <String, String>{},
+    ]) async =>
+        jsonDecode(await binding.invokeServiceExtension(name, params))
+            as Map<String, Object?>;
+
+    test('dump_tree between two observations changes neither the document nor '
+        'the revision', () async {
       if (!kDebugMode) return;
-      await Future<void>.delayed(Duration.zero);
-      const Map<String, String> params = <String, String>{
-        'actionRelativeBudgetMs': '1',
-      };
       final Map<String, Object?> before =
-          jsonDecode(await binding.invokeServiceExtension(_ext, params))
-              as Map<String, Object?>;
-      // The on-demand sibling runs BETWEEN the two hot-path calls.
-      final Map<String, Object?> diag =
-          jsonDecode(
-                await binding.invokeServiceExtension(
-                  'ext.leonard.core.get_diagnostics_tree',
-                  const <String, String>{},
-                ),
-              )
-              as Map<String, Object?>;
-      expect(diag['diagnostics_tree'], isA<Map<String, Object?>>());
-      final Map<String, Object?> after =
-          jsonDecode(await binding.invokeServiceExtension(_ext, params))
-              as Map<String, Object?>;
+          (await call(_ext, none))['value']! as Map<String, Object?>;
 
-      final Map<String, Object?> beforeValue =
-          before['value']! as Map<String, Object?>;
-      final Map<String, Object?> afterValue =
-          after['value']! as Map<String, Object?>;
-      // The hot path must NOT grow a diagnostics_tree entry — not at the
-      // top level and not inside any fragment.
-      expect(beforeValue.containsKey('diagnostics_tree'), isFalse);
-      expect(afterValue.containsKey('diagnostics_tree'), isFalse);
-      for (final Object? fragment
-          in (beforeValue['document']! as Map<String, Object?>).values) {
-        expect(
-          (fragment! as Map<String, Object?>).containsKey('diagnostics_tree'),
-          isFalse,
-        );
+      await call(dumpExt);
+
+      final Map<String, Object?> after =
+          (await call(_ext, none))['value']! as Map<String, Object?>;
+      expect(after['revision'], before['revision']);
+      expect(jsonEncode(after['document']), jsonEncode(before['document']));
+    });
+
+    test('dump_tree holds every document but that of the extension that gave '
+        'none', () async {
+      if (!kDebugMode) return;
+      final String text = (await call(dumpExt))['tree']! as String;
+
+      for (final String namespace in <String>[
+        'core',
+        'undecodable',
+        'healthy',
+        'big',
+      ]) {
+        expect(text, contains('<($namespace, '));
       }
-      // Byte-identity: the diagnostics call left the observation
-      // byte-for-byte unchanged.
-      expect(jsonEncode(beforeValue), jsonEncode(afterValue));
+      expect(text, isNot(contains('<(thrower, ')));
     });
   });
 }

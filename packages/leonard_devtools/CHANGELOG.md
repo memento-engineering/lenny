@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** the diagnostics tree is gone, and a host gives its tree as text.
+  The third tab is Observation in place of Diagnostics. It shows the observation
+  the agent reads, whole, and asks for what changed at each refresh. A refresh
+  keeps the selection and the open branches. One that fails keeps the tree and
+  shows the error beside it. The panel needs a host that names the revision of an
+  observation, and cannot read an older one.
+  Migration: use `ObservationPanel`, `ObservationPanelController`,
+  `ObservationPanelState`, `ObservationLoader` and `ObservationTreeView`. They
+  take the place of `DiagnosticsPanel`, `DiagnosticsPanelController`,
+  `DiagnosticsPanelState` with `DiagnosticsLoading`, `DiagnosticsLoaded` and
+  `DiagnosticsFailed`, `DiagnosticsSnapshotLoader`, `decodeDiagnosticsSnapshot`,
+  `TreeSnapshotView`, `diagnosticsPropertyValue`, `diagnosticsLevelIcon` and
+  `diagnosticsLevelColor`, which are removed. `genesis_foundation` is no longer
+  a dependency.
+
 ## 0.4.1
 
 - Fix: the `acp` provider never found a host on current SDKs. The panel

@@ -6,7 +6,6 @@ import 'package:leonard_agent/leonard_agent.dart'
     show BindingNotInitializedError, LeonardSession, ExtensionManifestEntry;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:genesis_foundation/genesis_foundation.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' show RpcException;
 import 'package:vm_service/vm_service.dart' show Response;
@@ -15,9 +14,10 @@ import 'package:vm_service/vm_service.dart' show Response;
 import 'dart:html' show window;
 
 import 'src/extension_root.dart';
-import 'src/diagnostics/diagnostics_snapshot.dart';
 import 'src/dtd_acp_model_provider.dart' show DtdAcpPanelClient;
 import 'src/manifest_probe.dart' show ManifestProbe, probeManifest;
+import 'src/observation/observation_panel_controller.dart'
+    show ObservationLoader;
 import 'src/panels/prompt_panel_config_store.dart'
     show DtdPromptPanelConfigStore, PromptPanelConfigStore;
 import 'src/panels/prompt_panel_controller.dart' show SessionFactory;
@@ -111,12 +111,12 @@ class _LiveDevToolsScope implements LeonardDevToolsScope {
   SessionFactory get sessionFactory => _session;
 
   @override
-  DiagnosticsSnapshotLoader get diagnosticsSnapshotLoader =>
-      _loadDiagnosticsSnapshot;
+  ObservationLoader get observationLoader => _loadObservation;
 
-  /// Loads one on-demand diagnostics snapshot over the borrowed DevTools
-  /// VM connection — the sibling extension, no policy arguments.
-  static Future<TreeSnapshot> _loadDiagnosticsSnapshot() async {
+  /// Asks the app for its observation over the borrowed DevTools VM
+  /// connection, as it is at this moment, and for what changed since the
+  /// revision [since] when one is named. The reply is returned as it came.
+  static Future<Map<String, Object?>> _loadObservation({String? since}) async {
     final vm = serviceManager.service;
     final String? isolateId =
         serviceManager.isolateManager.mainIsolate.value?.id;
@@ -124,12 +124,11 @@ class _LiveDevToolsScope implements LeonardDevToolsScope {
       throw StateError('VM service / main isolate not available');
     }
     final Response response = await vm.callServiceExtension(
-      '$kLeonardExtensionPrefix.core.get_diagnostics_tree',
+      '$kLeonardExtensionPrefix.core.get_stable_observation',
       isolateId: isolateId,
+      args: <String, dynamic>{'policy': 'none', 'since': ?since},
     );
-    return decodeDiagnosticsSnapshot(
-      Map<String, Object?>.from(response.json ?? const <String, Object?>{}),
-    );
+    return response.json ?? const <String, Object?>{};
   }
 
   /// Loads the extension manifest over the live serviceManager VM

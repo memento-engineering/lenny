@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking:** the diagnostics tree is gone, and a host gives its tree as text.
+  The host serves the new `ext.leonard.core.dump_tree`, which answers
+  `{"tree": <text>}` with the type, key and element id of each mounted element,
+  and `ExplorationHost.dumpTreeJson` gives the same reply. This host never served
+  the diagnostics tree, so nothing of it is removed here.
 - A reply of get_stable_observation names its revision. A request may name the
   revision its reader holds in `since`. The reply then has that revision as
   `base` and `changes`, a JSON Patch from there, in place of `document`. The

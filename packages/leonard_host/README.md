@@ -9,7 +9,8 @@ perceived and driven live by `leonard_cli` / `leonard_drive`.
 ```dart
 final host = ExplorationHost(extensions: [MyExtension()]);
 await host.install(); // registers ext.leonard.core.handshake,
-                      // core.get_stable_observation, and a per-tool extension.
+                      // core.get_stable_observation, core.dump_tree, and a
+                      // per-tool extension.
 ```
 
 The first request initializes the extensions and mounts what each one's

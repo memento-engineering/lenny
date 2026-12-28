@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking:** the diagnostics tree is gone, and a host gives its tree as text.
+  `ObservationTree.project` is removed, and `ObservationTree.dumpTree` is new. It
+  returns the mounted tree as text, with the type, key and element id of each
+  element, and builds nothing.
+  Migration: take the data from `ObservationTree.read()`, or dump the tree.
 - An `ObservationTree` runs no frame between two reads. A change marks what it
   concerns, and the next read builds it once, however often it changed. So a
   failure of a build that is over by the next read is neither shown nor logged.

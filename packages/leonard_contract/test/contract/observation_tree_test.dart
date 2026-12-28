@@ -135,7 +135,6 @@ void main() {
 
       expect(counts.disposals, 1);
       expect(host.tree.read, throwsStateError);
-      expect(host.tree.project('a'), isNull);
     });
 
     _test('the clock gives the number and the moment of each read', () async {
@@ -459,7 +458,6 @@ void main() {
           'other': _goodFragment,
         });
         expect(host.log, hasLength(2 * reads));
-        expect(host.tree.project('beneath'), isNull);
       }
 
       // Nothing marks a component: the value is the same.
@@ -1003,7 +1001,6 @@ void main() {
           'other': _goodFragment,
         });
         expect(host.log.single, startsWith('perception of a failed: '));
-        expect(host.tree.project('a'), isNull);
       }
 
       value.set(2.5);
@@ -1036,7 +1033,6 @@ void main() {
         });
         expect(read.keys, <String>['bad', 'other']);
       }
-      expect(host.tree.project('bad'), isNull);
       expect(calls, 1);
       expect(host.log, hasLength(1));
     });
@@ -1493,161 +1489,112 @@ void main() {
     });
   });
 
-  group('project', () {
-    _test('project gives null for a namespace that failed whole or shows '
-        'nothing', () async {
-      final _Value<Component> shown = _Value<Component>(_good);
+  group('dumpTree', () {
+    _test('names the document of each source, its key and its data', () async {
       final _Host host = _Host(<String, Component Function()>{
-        'a': () => _Shows(shown, (Component shown) => shown),
-        'other': () => _good,
+        'a': () => _good,
+        'b': () => _count(7),
       });
-      void show(Component next) {
-        shown.set(_good);
-        host.read();
-        expect(host.tree.project('a')!.properties.single.name, 'ok');
-        shown.set(next);
-        host.read();
-        expect(host.tree.project('other')!.properties.single.name, 'ok');
-      }
-
-      show(
-        const Node('a', children: <Component>[Field('x', 1), Field('x', 2)]),
-      );
-      expect(host.tree.project('a'), isNull);
-      show(_Builds((_) => throw StateError('boom')));
-      expect(host.tree.project('a'), isNull);
-      show(const Fragment());
-      expect(host.tree.project('a'), isNull);
-
-      // A part that failed leaves the rest, and is there as what it is.
-      show(Node('a', children: <Component>[JsonData('at', DateTime(2020))]));
-      expect(host.tree.project('a')!.properties.single.name, 'at');
-    });
-
-    _test('gives null before a read, for an unknown namespace and for a top '
-        'that shows no Node', () async {
-      final _Host host = _Host(<String, Component Function()>{
-        'field': () => const Field('alone', 1),
-        'good': () => _good,
-      });
-      expect(host.tree.project('good'), isNull);
-
-      expect(host.read(), containsPair('field', <String, Object?>{}));
-      expect(host.tree.project('field'), isNull);
-      expect(host.tree.project('unknown'), isNull);
-      expect(host.tree.project('good'), isNotNull);
-    });
-
-    _test('gives typed properties and nested nodes', () async {
-      const List<Object?> list = <Object?>[1, 'two'];
-      const Map<String, Object?> map = <String, Object?>{'k': 1};
-      const DiagnosticsLevel level = DiagnosticsLevel.info;
-      const ValueKey<String> key = ValueKey<String>('inner');
-
-      final TreeNode node = _projectOne(
-        const _Wrapped(
-          Node(
-            'r',
-            children: <Component>[
-              Field('s', 'text'),
-              Field('i', 3),
-              Field('d', 1.5),
-              Field('b', true),
-              Field('e', _Mode.slow),
-              Field('none', null),
-              JsonData('list', list),
-              JsonData('map', map),
-              _Wrapped(
-                Node('nested', key: key, children: <Component>[Field('x', 1)]),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      DiagnosticsProperty object(String name, Object? value) =>
-          DiagnosticsProperty.object(
-            name: name,
-            level: level,
-            properties: <DiagnosticsProperty>[
-              DiagnosticsProperty.string(
-                name: 'value',
-                level: level,
-                value: value.toString(),
-              ),
-            ],
-          );
-
-      expect(node.componentType, 'Node');
-      expect(node.key, isNull);
-      expect(node.properties, <DiagnosticsProperty>[
-        const DiagnosticsProperty.string(
-          name: 's',
-          level: level,
-          value: 'text',
-        ),
-        const DiagnosticsProperty.int(name: 'i', level: level, value: 3),
-        const DiagnosticsProperty.double(name: 'd', level: level, value: 1.5),
-        const DiagnosticsProperty.flag(name: 'b', level: level, value: true),
-        const DiagnosticsProperty.enumValue(
-          name: 'e',
-          level: level,
-          value: 'slow',
-          enumType: '_Mode',
-        ),
-        object('none', null),
-        object('list', list),
-        object('map', map),
-      ]);
-
-      final TreeNode nested = node.children.single;
-      expect(nested.key, key.toString());
-      expect(nested.properties, <DiagnosticsProperty>[
-        const DiagnosticsProperty.int(name: 'x', level: level, value: 1),
-      ]);
-
-      final Map<String, Object?> json = node.toJson();
-      final List<Object?> children = json['children']! as List<Object?>;
-      expect(json['seedType'], 'Node');
-      expect((children.single! as Map<String, Object?>)['seedType'], 'Node');
-    });
-
-    _test('gives a Sequence as a node of its own', () async {
-      final TreeNode sequence = _projectOne(
-        const Node(
-          'r',
-          children: <Component>[
-            Sequence('steps', children: <Component>[Field('item', 1)]),
-          ],
-        ),
-      ).children.single;
-
-      expect(sequence.componentType, 'Sequence');
-      expect(sequence.properties.single.name, 'item');
-    });
-
-    _test('gives ids that differ in one tree and stay from read to '
-        'read', () async {
-      const Component component = Node(
-        'r',
-        children: <Component>[Node('one'), Node('two')],
-      );
-      final _Host host = _Host(<String, Component Function()>{
-        'a': () => component,
-        'b': () => component,
-      });
-      List<String> ids() => <String>[
-        ..._ids(host.tree.project('a')!),
-        ..._ids(host.tree.project('b')!),
-      ];
-
-      host.read();
-      final List<String> first = ids();
       host.read();
 
-      expect(first, hasLength(6));
-      expect(first.toSet(), hasLength(6));
-      expect(ids(), first);
+      final String text = host.tree.dumpTree();
+
+      expect(_linesWith(text, _documentLine), hasLength(2));
+      expect(_linesWith(text, '<(a, 1)>'), hasLength(1));
+      expect(_linesWith(text, '<(b, 1)>'), hasLength(1));
+      expect(_linesWith(text, 'elementId: '), hasLength(greaterThan(2)));
+      expect(_linesWith(text, 'name: count '), hasLength(1));
+      expect(_linesWith(text, 'value: 7 '), hasLength(1));
+    });
+
+    _test('shows the mounted tree before the first read', () async {
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _good,
+      });
+
+      final String text = host.tree.dumpTree();
+
+      expect(_linesWith(text, _documentLine), hasLength(1));
+      expect(_linesWith(text, 'name: ok '), hasLength(1));
+      // It made no revision: the first read makes the first one.
+      expect(host.tree.observe().revision, endsWith('-1'));
+    });
+
+    _test('between two reads builds nothing and makes no revision', () async {
+      final _Counts watching = _Counts();
+      final _Counts still = _Counts();
+      final _Host host = _Host(<String, Component Function()>{
+        'watching': () => _Probe(watching, watchesClock: true),
+        'still': () => _Probe(still),
+      });
+      host.read();
+      final int builds = watching.builds;
+
+      final String first = host.tree.dumpTree();
+      expect(host.tree.dumpTree(), first);
+      expect(watching.builds, builds);
+      expect(still.builds, 1);
+      // The clock did not tick for a dump: this is the second observation.
+      expect(host.read()['watching'], <String, Object?>{'observation': 2});
+
+      final _Host steady = _Host(<String, Component Function()>{
+        'a': () => _good,
+      });
+      final ObservationReply before = steady.tree.observe();
+      steady.tree.dumpTree();
+      final ObservationReply after = steady.tree.observe();
+      expect(after.revision, before.revision);
+      expect(after.document, before.document);
+    });
+
+    _test('shows a change only after the read that builds it', () async {
+      final _Value<int> value = _Value<int>(1);
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _Shows(value, _count),
+      });
+      host.read();
+      expect(host.tree.dumpTree(), isNot(contains('dirty: true')));
+
+      value.set(2);
+      // The mark of a change comes in a microtask.
+      await pumpEventQueue();
+      final String waiting = host.tree.dumpTree();
+      expect(_linesWith(waiting, 'value: 1 '), hasLength(1));
+      expect(_linesWith(waiting, 'value: 2 '), isEmpty);
+      expect(waiting, contains('dirty: true'));
+
+      host.read();
+      final String built = host.tree.dumpTree();
+      expect(_linesWith(built, 'value: 1 '), isEmpty);
+      expect(_linesWith(built, 'value: 2 '), hasLength(1));
+      expect(built, isNot(contains('dirty: true')));
+    });
+
+    _test('has no document for a source that throws', () async {
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _good,
+        'bad': () => throw StateError('no component'),
+        'b': () => _good,
+      });
+      host.read();
+
+      final String text = host.tree.dumpTree();
+
+      expect(_linesWith(text, _documentLine), hasLength(2));
+      expect(_linesWith(text, '<(a, 1)>'), hasLength(1));
+      expect(_linesWith(text, '<(b, 1)>'), hasLength(1));
+      expect(text, isNot(contains('<(bad, ')));
+    });
+
+    _test('throws after dispose', () async {
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _good,
+      });
+      host.read();
+
+      host.tree.dispose();
+
+      expect(host.tree.dumpTree, throwsStateError);
     });
   });
 }
@@ -1665,6 +1612,15 @@ Map<String, Object?> _error(Object message, String context) =>
 /// A [Node] that holds [value] alone.
 Component _count(int value) =>
     Node('counter', children: <Component>[Field('count', value)]);
+
+/// What a dump says of the document of each namespace.
+const String _documentLine = 'componentType: Document (info)';
+
+/// The lines of [text] that hold [part].
+List<String> _linesWith(String text, String part) => <String>[
+  for (final String line in const LineSplitter().convert(text))
+    if (line.contains(part)) line,
+];
 
 /// Expects the changes of [reply] to turn [before] into its document.
 void _expectApplies(ObservationReply reply, Object? before) =>
@@ -1747,19 +1703,6 @@ Future<void> _expectRefusedPaint({
 Map<String, Object?> _readOne(Component component) =>
     _Host(<String, Component Function()>{'one': () => component}).read()['one']!
         as Map<String, Object?>;
-
-TreeNode _projectOne(Component component) {
-  final _Host host = _Host(<String, Component Function()>{
-    'one': () => component,
-  });
-  host.read();
-  return host.tree.project('one')!;
-}
-
-Iterable<String> _ids(TreeNode node) => <String>[
-  node.id,
-  for (final TreeNode child in node.children) ..._ids(child),
-];
 
 /// A tree over [sources] with what it logged. The test disposes it.
 class _Host {

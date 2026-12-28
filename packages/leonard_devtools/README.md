@@ -1,11 +1,12 @@
 # leonard_devtools
 
 A plain `leonard_flutter` dependency automatically discovers one Leonard
-DevTools extension with Conversation and Diagnostics modes. Diagnostics
-requests Genesis diagnostics contract 1
-(`ext.leonard.core.get_diagnostics_tree`) only while its panel is open;
-no adopter dependency on `leonard_devtools` or `genesis_foundation` is
-required. The conversation harness persists trajectories through the
+DevTools extension with Conversation, Timeline and Observation modes.
+Observation shows the observation the agent reads, whole. It is asked for when
+its tab opens and when a person refreshes it, and not in between. What it leaves
+out, the types, keys and element ids of the mounted tree, comes as text from
+`ext.leonard.core.dump_tree`. An adopter needs no dependency on
+`leonard_devtools`. The conversation harness persists trajectories through the
 Dart Tooling Daemon (no extra IPC and no `dart:io`).
 
 ## Build

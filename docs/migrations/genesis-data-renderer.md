@@ -11,8 +11,8 @@ dependencies:
 
 Use the hosted constraint; do not commit an exact pin or a path override.
 
-Extension namespaces, observation shapes and the diagnostics wire do not
-change, and `buildPerception()` stays synchronous. An override that still
+Extension namespaces and observation shapes do not change, and
+`buildPerception()` stays synchronous. An override that still
 returns `Seed` keeps working.
 
 ## Names
@@ -24,7 +24,7 @@ returns `Seed` keeps working.
 | `Node`, `Field` | the same names, in `package:genesis_tree/data.dart` |
 | a `Field` that holds a list or a map | `JsonData(name, value)`, in `package:genesis_tree/data.dart` |
 | `PerceptionOwner` with `serializePerceptionFragment` | `ObservationTree.read`, in `package:leonard_contract/leonard_contract.dart` |
-| `projectPerceptionTree` | `ObservationTree.project`, in `package:leonard_contract/leonard_contract.dart` |
+| `projectPerceptionTree` | nothing: read the observation, or dump the tree with `ObservationTree.dumpTree`, in `package:leonard_contract/leonard_contract.dart` |
 
 `package:leonard_flutter/contract.dart` exports `ObservationTree` too.
 

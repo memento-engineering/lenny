@@ -1,21 +1,9 @@
 library;
 
-export 'src/diagnostics/diagnostics_panel.dart'
-    show
-        DiagnosticsPanel,
-        DiagnosticsPanelController,
-        DiagnosticsPanelState,
-        DiagnosticsLoading,
-        DiagnosticsLoaded,
-        DiagnosticsFailed;
-export 'src/diagnostics/diagnostics_snapshot.dart'
-    show DiagnosticsSnapshotLoader, decodeDiagnosticsSnapshot;
-export 'src/diagnostics/tree_snapshot_view.dart'
-    show
-        TreeSnapshotView,
-        diagnosticsPropertyValue,
-        diagnosticsLevelIcon,
-        diagnosticsLevelColor;
+export 'src/observation/observation_panel.dart' show ObservationPanel;
+export 'src/observation/observation_panel_controller.dart'
+    show ObservationLoader, ObservationPanelController, ObservationPanelState;
+export 'src/observation/observation_tree_view.dart' show ObservationTreeView;
 
 export 'src/manifest_probe.dart'
     show

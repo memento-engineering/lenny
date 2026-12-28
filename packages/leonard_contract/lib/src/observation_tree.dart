@@ -205,9 +205,6 @@ final class ObservationTree {
   // the id of the element.
   final Map<String, _Failure> _held = <String, _Failure>{};
 
-  // The namespaces whose own data the last read returned.
-  final Set<String> _shown = <String>{};
-
   // How many revisions the history holds.
   static const int _capacity = 8;
 
@@ -263,9 +260,7 @@ final class ObservationTree {
   ///
   /// Throws [StateError] after [dispose].
   ObservationReply observe({String? since}) {
-    if (_disposed) {
-      throw StateError('An ObservationTree was read after dispose().');
-    }
+    _checkNotDisposed();
     // Before the read, so that the read cannot drop the one it starts from.
     final Map<String, _Observed>? base = _history.remove(since);
     if (since != null && base != null) _history[since] = base;
@@ -281,6 +276,12 @@ final class ObservationTree {
     );
   }
 
+  void _checkNotDisposed() {
+    if (_disposed) {
+      throw StateError('An ObservationTree was read after dispose().');
+    }
+  }
+
   // Runs one frame and gives the fragment of each namespace that shows
   // something. Puts what each showed in [observed].
   Map<String, Map<String, Object?>> _readInto(Map<String, _Observed> observed) {
@@ -292,7 +293,6 @@ final class ObservationTree {
     };
     _stale.clear();
     _held.clear();
-    _shown.clear();
     if (failedWhole.isNotEmpty) _documents.remount(failedWhole);
     _clock.tick();
     _binding.pump();
@@ -330,30 +330,28 @@ final class ObservationTree {
       final _Failure failure = _Failure.of(error, _writing(namespace));
       return (observed[namespace] = failure).toFragment();
     }
-    _shown.add(namespace);
     observed[namespace] = reading;
     return fragment;
   }
 
-  /// Projects what [namespace] has mounted into a diagnostics tree that starts
-  /// at its first [Node].
+  /// The mounted tree as text, each element beneath its parent with its type,
+  /// its key, its element id and whether it is `dirty`.
   ///
-  /// Each [Node] and [Sequence] is a [TreeNode], and each [Field] and
-  /// [JsonData] is one property of the [TreeNode] around it. A [TreeNode.id]
-  /// is that of the mounted element, so it is the same after the next read,
-  /// and no two are the same in one tree.
+  /// It shows the tree as the last read left it, or the mount before the first
+  /// one. It builds nothing and makes no revision, so an element whose change
+  /// waits for the next read still shows what it was built with, and says
+  /// `dirty: true`. To see the tree of this moment, [read] first.
   ///
-  /// A part that failed is in it as the component it is, and not as its error.
+  /// Each namespace has the line of its [Document] and a key that names it. A
+  /// source that threw mounted nothing, and is not in the text.
   ///
-  /// Null when the last [read] returned no data of [namespace], because it
-  /// failed whole, JSON cannot hold its fragment or it shows nothing, and when
-  /// it shows no [Node].
-  TreeNode? project(String namespace) {
-    if (!_shown.contains(namespace)) return null;
-    return switch (_firstNode(_documentOf(namespace))) {
-      final Element node => _treeNode(node, 'Node'),
-      null => null,
-    };
+  /// The text is for a person to read. Its form is no contract, and it changes
+  /// with `genesis_tree`.
+  ///
+  /// Throws [StateError] after [dispose].
+  String dumpTree() {
+    _checkNotDisposed();
+    return _binding.rootElement!.toStringDeep();
   }
 
   /// Takes the tree down, which disposes every [State] in it. A second call
@@ -361,7 +359,6 @@ final class ObservationTree {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _shown.clear();
     _history.clear();
     _newest = null;
     _binding.dispose();
@@ -678,87 +675,6 @@ final class ObservationTree {
 
     final Element? root = _binding.rootElement;
     if (root != null) visit(root);
-  }
-
-  // --- The diagnostics projection ---
-
-  static Element? _firstNode(Element? element) {
-    if (element == null || element.component is Node) return element;
-    Element? found;
-    element.visitChildren((Element child) => found ??= _firstNode(child));
-    return found;
-  }
-
-  static TreeNode _treeNode(Element element, String componentType) {
-    final List<DiagnosticsProperty> properties = <DiagnosticsProperty>[];
-    final List<TreeNode> children = <TreeNode>[];
-
-    void visit(Element child) {
-      switch (child.component) {
-        case Node():
-          children.add(_treeNode(child, 'Node'));
-        case Sequence():
-          children.add(_treeNode(child, 'Sequence'));
-        case Field(:final String name, :final Object? value):
-          properties.add(_property(name, value));
-        case JsonData(:final String name, :final Object? value):
-          properties.add(_property(name, value));
-        default:
-          child.visitChildren(visit);
-      }
-    }
-
-    element.visitChildren(visit);
-    return TreeNode(
-      componentType: componentType,
-      id: element.elementId,
-      key: element.component.key?.toString(),
-      properties: properties,
-      children: children,
-    );
-  }
-
-  static DiagnosticsProperty _property(String name, Object? value) {
-    const DiagnosticsLevel level = DiagnosticsLevel.info;
-    return switch (value) {
-      final String value => DiagnosticsProperty.string(
-        name: name,
-        level: level,
-        value: value,
-      ),
-      final int value => DiagnosticsProperty.int(
-        name: name,
-        level: level,
-        value: value,
-      ),
-      final double value => DiagnosticsProperty.double(
-        name: name,
-        level: level,
-        value: value,
-      ),
-      final bool value => DiagnosticsProperty.flag(
-        name: name,
-        level: level,
-        value: value,
-      ),
-      final Enum value => DiagnosticsProperty.enumValue(
-        name: name,
-        level: level,
-        value: value.name,
-        enumType: value.runtimeType.toString(),
-      ),
-      _ => DiagnosticsProperty.object(
-        name: name,
-        level: level,
-        properties: <DiagnosticsProperty>[
-          DiagnosticsProperty.string(
-            name: 'value',
-            level: level,
-            value: value.toString(),
-          ),
-        ],
-      ),
-    };
   }
 }
 

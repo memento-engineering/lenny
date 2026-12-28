@@ -16,7 +16,6 @@ import '../core_tools/core_extension.dart';
 import '../diagnostics/interactive_semantics_auditor.dart';
 import '../diagnostics/interactive_semantics_warning.dart';
 import '../errors/error_ring_buffer.dart';
-import '../observation/budgeted_json.dart';
 import '../observation/core_fragment.dart';
 import '../observation/core_perception.dart';
 import '../observation/observation_request.dart';
@@ -25,7 +24,6 @@ import '../observation/stability_metadata.dart';
 import '../screenshot_extension.dart';
 import '../semantics/semantics_capture.dart';
 import '../stability/frame_stability_tracker.dart';
-import '../stability/framework_busy_snapshot.dart';
 import 'leonard_app.dart';
 
 /// Reserved prefix. Format:
@@ -86,12 +84,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// walker. When null, falls back to `WidgetsBinding.instance.rootElement`.
   DiagnosticsRootProvider? _diagnosticsRootProviderForTesting;
 
-  /// Byte budget applied to the on-demand diagnostics projection served
-  /// by `ext.leonard.core.get_diagnostics_tree`. Defaults to
-  /// [kCoreBudgetBytes]; overridable via
-  /// [debugSetDiagnosticsBudgetForTesting].
-  int _diagnosticsBudgetBytes = kCoreBudgetBytes;
-
   /// Test-only override of [PolicyLoop]'s frame-wait function. When
   /// `null`, the loop awaits `SchedulerBinding.instance.endOfFrame`.
   /// Tests that run as plain `test()` (no widget pumping) inject
@@ -127,9 +119,8 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   );
 
   /// Keeps every perception mounted, core's and each extension's, and reads
-  /// them for an observation and for the diagnostics tree. Made when the
-  /// extensions have initialized, and null before that and after the teardown
-  /// that [_wireExtensions] registers.
+  /// them for an observation. Made when the extensions have initialized, and
+  /// null before that and after the teardown that [_wireExtensions] registers.
   ObservationTree? _observationTree;
 
   /// Set by that teardown, so that no tree is mounted after it.
@@ -545,20 +536,14 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
           }
         },
       );
-      _registerExtension('$kLeonardExtensionPrefix.core.get_diagnostics_tree', (
+      // For a person, so the handshake does not list it.
+      _registerExtension('$kLeonardExtensionPrefix.core.dump_tree', (
         String method,
         Map<String, String> parameters,
       ) async {
-        final genesis.TreeSnapshot snapshot = await _buildDiagnosticsTree();
-        final encoded = _budgetDiagnosticsTree(
-          snapshot,
-          _diagnosticsBudgetBytes,
-        );
+        final ObservationTree tree = await _mountedTree();
         return developer.ServiceExtensionResponse.result(
-          jsonEncode(<String, Object?>{
-            'diagnostics_tree': encoded.tree,
-            'truncated': encoded.truncated,
-          }),
+          jsonEncode(<String, Object?>{'tree': tree.dumpTree()}),
         );
       });
     }
@@ -749,113 +734,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     }
   }
 
-  /// Builds the on-demand diagnostics projection served by
-  /// `ext.leonard.core.get_diagnostics_tree`.
-  ///
-  /// Captures the semantics tree and reads the mounted perceptions as
-  /// [getStableObservation] does, without running the policy loop or taking a
-  /// screenshot. Then projects each namespace that read returned, the core
-  /// first, with [ObservationTree.project], under one UTC timestamp.
-  Future<genesis.TreeSnapshot> _buildDiagnosticsTree() async {
-    final ObservationTree tree = await _mountedTree();
-    final DateTime projectedAt = DateTime.now().toUtc();
-    final FrameworkBusySnapshot busyNow = frameworkBusySnapshot();
-    // No policy loop runs here, so settled reports the framework as it is.
-    final StabilityMetadata stability = StabilityMetadata(
-      policy: StabilityPolicy.actionRelative,
-      terminatedBy: TerminatedBy.idle,
-      durationMs: 0,
-      frameworkBusy: busyNow.toJson(),
-      extensionsBusy: const <ExtensionBusy>[],
-      settled: !busyNow.isAnyBusy,
-    );
-    final SemanticsSnapshot snapshot = await _semanticsCapture
-        .captureSnapshotAsync();
-    // Nothing is awaited from here on: see [getStableObservation].
-    _coreSemantics.show(snapshot);
-    final List<genesis.TreeNode> children = <genesis.TreeNode>[];
-    for (final String namespace in tree.read().keys) {
-      final genesis.TreeNode? node = tree.project(namespace);
-      if (node == null) continue;
-      children.add(
-        namespace == 'core' ? _withStability(node, stability) : node,
-      );
-    }
-    return genesis.TreeSnapshot(
-      contractVersion: 1,
-      projectedAt: projectedAt,
-      root: genesis.TreeNode(
-        componentType: 'LeonardObservation',
-        id: 'leonard:observation',
-        properties: const <genesis.DiagnosticsProperty>[],
-        children: children,
-      ),
-    );
-  }
-
-  /// [core] with [stability] as its last property. It describes one reply, so
-  /// it is not in the tree [core] was projected from.
-  static genesis.TreeNode _withStability(
-    genesis.TreeNode core,
-    StabilityMetadata stability,
-  ) {
-    const genesis.DiagnosticsLevel level = genesis.DiagnosticsLevel.info;
-    return core.copyWith(
-      properties: <genesis.DiagnosticsProperty>[
-        ...core.properties,
-        genesis.DiagnosticsProperty.object(
-          name: 'stability',
-          level: level,
-          properties: <genesis.DiagnosticsProperty>[
-            genesis.DiagnosticsProperty.string(
-              name: 'value',
-              level: level,
-              value: stability.toJson().toString(),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// Applies [budget] (bytes, via [encodeWithBudget] — the byte-count
-  /// authority) to [snapshot]. When the full snapshot fits, returns it
-  /// untruncated. Otherwise drops complete extension subtrees from the
-  /// TAIL until the contract remains decodable and within budget. A
-  /// root-only snapshot that still cannot fit is refused loudly.
-  ({Map<String, Object?> tree, bool truncated}) _budgetDiagnosticsTree(
-    genesis.TreeSnapshot snapshot,
-    int budget,
-  ) {
-    final BudgetedJson full = encodeWithBudget(snapshot.toJson(), budget);
-    if (!full.truncated) {
-      return (
-        tree: jsonDecode(full.json) as Map<String, Object?>,
-        truncated: false,
-      );
-    }
-    genesis.TreeSnapshot partial = snapshot.copyWith(
-      root: snapshot.root.copyWith(children: const <genesis.TreeNode>[]),
-    );
-    if (encodeWithBudget(partial.toJson(), budget).truncated) {
-      throw StateError('diagnostics root exceeds $budget-byte budget');
-    }
-    for (final genesis.TreeNode child in snapshot.root.children) {
-      final genesis.TreeSnapshot candidate = partial.copyWith(
-        root: partial.root.copyWith(
-          children: <genesis.TreeNode>[...partial.root.children, child],
-        ),
-      );
-      if (encodeWithBudget(candidate.toJson(), budget).truncated) break;
-      partial = candidate;
-    }
-    final BudgetedJson encoded = encodeWithBudget(partial.toJson(), budget);
-    return (
-      tree: jsonDecode(encoded.json) as Map<String, Object?>,
-      truncated: true,
-    );
-  }
-
   /// Registers [callback] both with `dart:developer` and in our local
   /// registry so [invokeServiceExtension] can dispatch without going
   /// through the VM service.
@@ -932,19 +810,6 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   ) {
     _diagnosticsRootProviderForTesting = provider;
     _cachedDiagnostics = null;
-  }
-
-  /// Test-only: override the byte budget applied to the on-demand
-  /// diagnostics projection (`ext.leonard.core.get_diagnostics_tree`).
-  /// Production always runs with [kCoreBudgetBytes]; tests lower it to
-  /// force truncation, and MUST restore it (pass [kCoreBudgetBytes])
-  /// when done. Rejects non-positive values.
-  @visibleForTesting
-  void debugSetDiagnosticsBudgetForTesting(int bytes) {
-    if (bytes <= 0) {
-      throw ArgumentError.value(bytes, 'bytes', 'must be > 0');
-    }
-    _diagnosticsBudgetBytes = bytes;
   }
 
   /// Test-only: install overrides for the [PolicyLoop]'s frame-wait and

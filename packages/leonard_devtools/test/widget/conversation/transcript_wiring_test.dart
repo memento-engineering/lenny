@@ -28,12 +28,11 @@ import 'package:leonard_devtools/src/panels/provider_config_store.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_foundation/genesis_foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-Future<TreeSnapshot> _noDiagnostics() async =>
-    throw StateError('no diagnostics in this test');
+Future<Map<String, Object?>> _noObservation({String? since}) async =>
+    throw StateError('no observation in this test');
 
 /// Fake session whose `turnEvents` we drive by hand. Unlike the
 /// `prompt_tab_mount_test` fake, this one exposes [turnEvents] (and an
@@ -138,7 +137,7 @@ void main() {
           home: LeonardShell(
             manifestProbe: () async => const <ExtensionManifestEntry>[],
             sessionFactory: () async => fake,
-            diagnosticsSnapshotLoader: _noDiagnostics,
+            observationLoader: _noObservation,
             store: store,
             catalog: catalog,
           ),
@@ -240,7 +239,7 @@ void main() {
           home: LeonardShell(
             manifestProbe: () async => const <ExtensionManifestEntry>[],
             sessionFactory: () async => fake,
-            diagnosticsSnapshotLoader: _noDiagnostics,
+            observationLoader: _noObservation,
             store: store,
             catalog: catalog,
           ),

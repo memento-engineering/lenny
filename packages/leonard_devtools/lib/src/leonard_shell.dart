@@ -7,10 +7,10 @@ import 'conversation/conversation_state.dart' show ConversationState, RunStatus;
 import 'conversation/conversation_view_model.dart';
 import 'conversation/run_status_header.dart';
 import 'conversation/transcript_list.dart';
-import 'diagnostics/diagnostics_panel.dart';
-import 'diagnostics/diagnostics_snapshot.dart';
 import 'dtd_acp_model_provider.dart';
 import 'manifest_probe.dart';
+import 'observation/observation_panel.dart';
+import 'observation/observation_panel_controller.dart' show ObservationLoader;
 import 'panel_host.dart';
 import 'panels/model_catalog.dart';
 import 'panels/panel_provider_factory.dart' show buildPanelProvider;
@@ -41,7 +41,7 @@ class LeonardShell extends StatefulWidget {
     super.key,
     required this.manifestProbe,
     required this.sessionFactory,
-    required this.diagnosticsSnapshotLoader,
+    required this.observationLoader,
     this.probeRetrigger,
     ProviderConfigStore? store,
     ModelCatalog? catalog,
@@ -63,8 +63,8 @@ class LeonardShell extends StatefulWidget {
   /// [LeonardSession.fromVmService]); tests pass a stub.
   final SessionFactory sessionFactory;
 
-  /// Loads diagnostics from the connected app over its DevTools service.
-  final DiagnosticsSnapshotLoader diagnosticsSnapshotLoader;
+  /// Asks the connected app for its observation over its DevTools service.
+  final ObservationLoader observationLoader;
 
   /// Optional listenable that, when it fires, triggers a fresh probe.
   /// Production wires `Listenable.merge([serviceManager.connectedState,
@@ -186,7 +186,7 @@ class _LeonardShellState extends State<LeonardShell> {
             tabs: <Tab>[
               Tab(text: 'Conversation'),
               Tab(text: 'Timeline'),
-              Tab(text: 'Diagnostics'),
+              Tab(text: 'Observation'),
             ],
           ),
           body: TabBarView(
@@ -198,7 +198,7 @@ class _LeonardShellState extends State<LeonardShell> {
                 builder: (context, stream, _) =>
                     TimelinePanelMount(trajectoryStream: stream),
               ),
-              DiagnosticsPanel(loader: widget.diagnosticsSnapshotLoader),
+              ObservationPanel(loader: widget.observationLoader),
             ],
           ),
         ),

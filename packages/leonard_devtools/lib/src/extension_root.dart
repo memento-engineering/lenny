@@ -16,8 +16,8 @@ import 'package:flutter/material.dart';
 
 import 'dtd_acp_model_provider.dart' show DtdAcpPanelClient;
 import 'leonard_shell.dart';
-import 'diagnostics/diagnostics_snapshot.dart';
 import 'manifest_probe.dart' show ManifestProbe;
+import 'observation/observation_panel_controller.dart' show ObservationLoader;
 import 'panels/prompt_panel_config_store.dart' show PromptPanelConfigStore;
 import 'panels/prompt_panel_controller.dart' show SessionFactory;
 import 'panels/provider_config_store.dart' show ProviderConfigStore;
@@ -36,8 +36,8 @@ abstract class LeonardDevToolsScope {
   /// Builds the in-panel session over the live VM service.
   SessionFactory get sessionFactory;
 
-  /// Loads the current Genesis diagnostics snapshot.
-  DiagnosticsSnapshotLoader get diagnosticsSnapshotLoader;
+  /// Asks the app for its observation over the live VM service.
+  ObservationLoader get observationLoader;
 
   /// Fires on (re)connect and on main-isolate change, so the shell
   /// re-probes the extension manifest.
@@ -93,7 +93,7 @@ class LeonardExtensionRoot extends StatelessWidget {
         return LeonardShell(
           manifestProbe: scope.manifestProbe,
           sessionFactory: scope.sessionFactory,
-          diagnosticsSnapshotLoader: scope.diagnosticsSnapshotLoader,
+          observationLoader: scope.observationLoader,
           store: scope.providerConfigStore,
           promptConfigStore: scope.promptConfigStore,
           acpPanelClient: scope.acpPanelClient,

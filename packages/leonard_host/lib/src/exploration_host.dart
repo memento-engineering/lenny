@@ -24,6 +24,8 @@ import 'package:leonard_contract/leonard_contract.dart';
 ///     `{type: Observation, value: {revision: r, document: {ns: fragment}}}`,
 ///     or `value: {revision: r, base: since, changes: [operation]}` for a
 ///     request whose `since` names a revision the host holds
+///   * `ext.leonard.core.dump_tree` — `{tree: text}`, the mounted tree as text
+///     for a person to read
 ///   * `ext.leonard.{ns}.{tool}` — `dispatchToolToEnvelope` per tool
 ///
 /// The hosting program must run with the VM service enabled (e.g.
@@ -69,6 +71,12 @@ class ExplorationHost {
       (_, params) async => developer.ServiceExtensionResponse.result(
         await observationJson(params),
       ),
+    );
+    // For a person, so the handshake does not list it.
+    developer.registerExtension(
+      '$kLeonardExtensionPrefix.core.dump_tree',
+      (_, _) async =>
+          developer.ServiceExtensionResponse.result(await dumpTreeJson()),
     );
     for (final MapEntry<String, LeonardTool> e in tools.entries) {
       developer.registerExtension('$kLeonardExtensionPrefix.${e.key}', (
@@ -130,6 +138,16 @@ class ExplorationHost {
       'type': 'Observation',
       'value': tree.observe(since: params['since']).toJson(),
     });
+  }
+
+  /// The `core.dump_tree` response body (JSON string), `{tree: <text>}`.
+  ///
+  /// The text is that of [ObservationTree.dumpTree]: each mounted element with
+  /// its type, key and element id, as the last observation left it. It builds
+  /// nothing and makes no revision.
+  Future<String> dumpTreeJson() async {
+    final ObservationTree tree = (await _prepare()).tree;
+    return jsonEncode(<String, Object?>{'tree': tree.dumpTree()});
   }
 
   /// Dispatch a fully-qualified tool (`<namespace>.<tool>`) with raw

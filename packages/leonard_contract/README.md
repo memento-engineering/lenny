@@ -10,7 +10,8 @@ Contains:
 - `PerceptionExtension` — the observation mixin
   (`buildPerception() -> Component`), built on `genesis_tree`.
 - `ObservationTree` — keeps the components of a host's extensions mounted and
-  reads each into an observation fragment or a diagnostics tree.
+  reads each into an observation fragment. `dumpTree()` gives the mounted tree as
+  text, which both hosts serve as `ext.leonard.core.dump_tree`.
   `ObservationClock` and `ObservationTime` tell a component which observation is
   being made, and when.
 - `ExtensionRegistry` — extension lifecycle dispatch, the handshake manifest,

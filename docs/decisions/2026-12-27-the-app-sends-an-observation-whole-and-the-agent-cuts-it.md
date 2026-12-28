@@ -22,6 +22,7 @@ register:
   obsoleted-by: null
   updated-by:
     - the-agent-holds-each-hosts-last-document-whole
+    - the-devtools-panel-reads-the-observation
   bead: "lenny-aiz3w"
   legacy-id: null
 ---

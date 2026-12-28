@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking:** the diagnostics tree is gone, and a host gives its tree as text.
+  `ext.leonard.core.get_diagnostics_tree` and its byte budget are removed. The
+  DevTools panel in this package reads the observation in its place.
+  Migration: read `ext.leonard.core.get_stable_observation` for the data, or call
+  the new `ext.leonard.core.dump_tree` for the types, keys and element ids. It
+  answers `{"tree": <text>}` in debug and profile mode. Upgrade the app and the
+  panel together, since an older panel cannot read this app.
 - A reply of get_stable_observation names its revision. A request may name the
   revision its reader holds in `since`. The reply then has that revision as
   `base` and `changes`, a JSON Patch from there, in place of `document`. The app
@@ -17,10 +24,7 @@
   its fragment, and put a part that may fail in a component of its own.
 - The core shows each semantics node and each error as a keyed component of
   its own. An observation builds only the ones that changed, and one that
-  joins or leaves is one change. The observation itself is the same. In the
-  reply of `ext.leonard.core.get_diagnostics_tree`, `semantics` and `errors`
-  are now nodes with a child for each record and no longer one property each,
-  so a screen reaches the byte limit of that reply with fewer records.
+  joins or leaves is one change. The observation itself is the same.
 - **Breaking:** the app speaks
   protocol version 3. A reply of `get_stable_observation` holds one `document`
   with every fragment under its namespace, the core's under `core`, and
@@ -46,10 +50,6 @@
 - **Breaking:** an observation is sent whole. `coreBudgetBytes`,
   `extensionBudgets` and `errorCursor` in a `get_stable_observation` request
   are passed over, and the agent applies the byte budget itself.
-- **To do before this section is released:** rebuild the DevTools panel in
-  `extension/devtools/build/` with `tool/build_devtools_extension.sh`, commit
-  it, and delete this entry. The panel holds its own compiled copy of the
-  agent, and one built before the change above does not cut an observation.
 - Needs `genesis_tree` 0.7.0-dev.3 or newer.
 - **Breaking:** observation trees are built from `genesis_tree` and its data
   renderer; `genesis_perception` is retired and no longer a dependency.

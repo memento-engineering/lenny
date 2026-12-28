@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:genesis_tree/data.dart';
 import 'package:genesis_tree/genesis_tree.dart';
@@ -310,7 +311,81 @@ void main() {
       }
     });
   });
+
+  group('dump_tree', () {
+    test('dump_tree holds a document for each perception extension', () async {
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[
+          _DemoExtension(),
+          _ToolsOnlyExtension(),
+          _ThrowingExtension(),
+          _UndecodableExtension(JsonData('at', DateTime(2020))),
+        ],
+      );
+
+      final Map<String, Object?> reply =
+          (jsonDecode(await host.dumpTreeJson()) as Map).cast();
+
+      expect(reply.keys, <String>['tree']);
+      final List<String> lines = const LineSplitter().convert(
+        reply['tree']! as String,
+      );
+      final RegExp key = RegExp(
+        r'key: \[ValueKey<\(String, int\)> <\((.+), \d+\)>\]',
+      );
+      // The one that threw mounted nothing, and tools mount nothing either.
+      expect(
+        <String>[
+          for (final String line in lines)
+            if (key.firstMatch(line) case final RegExpMatch match) match[1]!,
+        ],
+        <String>['demo', 'undecodable'],
+      );
+      expect(
+        lines.where(
+          (String line) => line.contains('componentType: Document (info)'),
+        ),
+        hasLength(2),
+      );
+    });
+
+    test('dump_tree leaves the revision as it is', () async {
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[_DemoExtension()],
+      );
+      final Map<String, Object?> before = await _reply(host);
+
+      await host.dumpTreeJson();
+
+      expect(await _reply(host), before);
+    });
+
+    // The one install() of this file: a name is registered once in a process.
+    test('dump_tree is registered by install and the removed diagnostics call '
+        'is not', () async {
+      await ExplorationHost(
+        extensions: <LeonardExtension>[_DemoExtension()],
+      ).install();
+
+      // The name is taken, so the host has it.
+      expect(
+        () => _register('ext.leonard.core.dump_tree'),
+        throwsArgumentError,
+      );
+      // In two parts, so that this file does not hold the name itself. It is
+      // free, so the host did not take it.
+      final String removed = <String>['get_diagnostics', '_tree'].join();
+      expect(() => _register('ext.leonard.core.$removed'), returnsNormally);
+    });
+  });
 }
+
+/// Registers [name] with the VM service. Throws an [ArgumentError] when it is
+/// registered already.
+void _register(String name) => developer.registerExtension(
+  name,
+  (_, _) async => developer.ServiceExtensionResponse.result('{}'),
+);
 
 /// The `value` of one reply of [host] to a request with [params].
 Future<Map<String, Object?>> _reply(

@@ -46,6 +46,33 @@ const Map<String, String> _lastReleasedHidingFailures = <String, String>{
 const String _failureAnnouncement =
     '- **Breaking:** a failed extension is shown in place and never disabled.';
 
+/// The call that served the diagnostics tree, in two parts as well.
+final String _diagnosticsCall = <String>['get_diagnostics', '_tree'].join();
+
+/// What made, cut and showed that tree, each name in two parts as well.
+final List<String> _diagnosticsTree = <String>[
+  _diagnosticsCall,
+  ...<List<String>>[
+    <String>['_buildDiagnostics', 'Tree'],
+    <String>['encodeWith', 'Budget'],
+    <String>['debugSetDiagnostics', 'BudgetForTesting'],
+    <String>['decodeDiagnostics', 'Snapshot'],
+    <String>['TreeSnapshot', 'View'],
+  ].map((List<String> parts) => parts.join()),
+];
+
+/// The last version each package released with the diagnostics tree.
+const Map<String, String> _lastReleasedWithDiagnosticsTree = <String, String>{
+  'leonard_contract': '0.3.0',
+  'leonard_devtools': '0.4.1',
+  'leonard_flutter': '0.4.5-dev.4',
+  'leonard_host': '0.2.4',
+};
+
+const String _diagnosticsAnnouncement =
+    '- **Breaking:** the diagnostics tree is gone, and a host gives its tree as '
+    'text.';
+
 void main() {
   final Directory root = _repositoryRoot();
 
@@ -110,6 +137,51 @@ void main() {
     }
   });
 
+  test('no Dart file names the diagnostics tree', () {
+    // The agent has a cut of its own, which one of these names is part of.
+    final String agent = '${root.path}/packages/leonard_agent/';
+    final List<File> files = <File>[
+      for (final File file in _dartFiles(root))
+        if (!file.path.startsWith(agent)) file,
+    ];
+    expect(files.length, greaterThan(20));
+    expect(<String>[
+      for (final File file in files)
+        for (final String name in _namedIn(file, _diagnosticsTree))
+          '${file.path} names $name',
+    ], isEmpty);
+  });
+
+  test('the docs name the observation and the dump and no diagnostics '
+      'tree', () {
+    const List<String> current = <String>[
+      'packages/leonard_devtools/README.md',
+      'packages/leonard_flutter/README.md',
+      'packages/leonard_contract/README.md',
+      'docs/extension_authoring_guide.md',
+    ];
+    for (final String path in current) {
+      final String text = File('${root.path}/$path').readAsStringSync();
+      // With either first letter.
+      expect(text, contains('bservation'), reason: path);
+      expect(text, contains('dump_tree'), reason: path);
+    }
+    for (final String path in const <String>[
+      ...current,
+      'docs/migrations/genesis-data-renderer.md',
+      'docs/migrations/genesis-component-api.md',
+    ]) {
+      expect(
+        _namedIn(File('${root.path}/$path'), <String>[
+          _diagnosticsCall,
+          'ObservationTree.project',
+        ]),
+        isEmpty,
+        reason: path,
+      );
+    }
+  });
+
   test('each changelog announces the perception that is built once', () {
     _lastReleased.forEach((String package, String version) {
       _expectAnnounced(root, package, _announcement, above: version);
@@ -120,6 +192,12 @@ void main() {
       'place', () {
     _lastReleasedHidingFailures.forEach((String package, String version) {
       _expectAnnounced(root, package, _failureAnnouncement, above: version);
+    });
+  });
+
+  test('each changelog announces that the diagnostics tree is gone', () {
+    _lastReleasedWithDiagnosticsTree.forEach((String package, String version) {
+      _expectAnnounced(root, package, _diagnosticsAnnouncement, above: version);
     });
   });
 }

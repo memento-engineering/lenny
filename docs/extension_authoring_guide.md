@@ -94,6 +94,59 @@ print(tree.read()['counter']); // {count: 1}
 tree.dispose();
 ```
 
+The Observation tab of the DevTools panel shows a person the same observation,
+of the app that DevTools is connected to.
+
+## Dump the tree
+
+An observation holds data, and not where it came from. When you need to know
+which component is mounted, under which key and with which element id, dump the
+tree. In a test that is `tree.dumpTree()`. On a running host, call
+`ext.leonard.core.dump_tree` over the VM service. The reply is a map whose one
+member, `tree`, is the text. The document of the extension above reads so in it:
+
+```text
+_DocumentElement
+  componentType: Document (info)
+  key: [ValueKey<(String, int)> <(counter, 1)>] (info)
+  mounted: true (info)
+  dirty: false (info)
+  elementId: 5 (info)
+  StatelessElement
+    componentType: _Perception (info)
+    mounted: true (info)
+    dirty: false (info)
+    elementId: 6 (info)
+    StatelessElement
+      componentType: CounterPerception (info)
+      mounted: true (info)
+      dirty: false (info)
+      elementId: 7 (info)
+      _DataListElement
+        componentType: Node (info)
+        name: counter (info)
+        mounted: true (info)
+        dirty: false (info)
+        elementId: 8 (info)
+        _DataLeafElement
+          componentType: Field (info)
+          name: count (info)
+          value: 1 (info)
+          mounted: true (info)
+          dirty: false (info)
+          elementId: 9 (info)
+```
+
+The key of a `Document` holds the namespace and how often it was mounted.
+
+A dump shows the tree as the last observation left it and builds nothing, so
+make an observation first. An element that says `dirty: true` has a change that
+waits for the next one. An extension whose `buildPerception()` threw has mounted
+nothing, and is not in the text.
+
+The text is for a person. Do not parse it: its form can change with
+`genesis_tree`.
+
 ## Pull-free perception
 
 Build is a pure read. It must not write state, perform I/O, execute effects, or

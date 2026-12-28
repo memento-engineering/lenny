@@ -12,7 +12,6 @@ import 'package:leonard_devtools/src/manifest_probe.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:genesis_foundation/genesis_foundation.dart';
 import 'package:vm_service/vm_service.dart';
 
 /// Hand-rolled fake `VmService` — answers the handshake extension with
@@ -47,8 +46,8 @@ class _FakeVmService extends VmService {
 Future<LeonardSession> _noSession() async =>
     throw StateError('no session in this test');
 
-Future<TreeSnapshot> _noDiagnostics() async =>
-    throw StateError('no diagnostics in this test');
+Future<Map<String, Object?>> _noObservation({String? since}) async =>
+    throw StateError('no observation in this test');
 
 void main() {
   testWidgets(
@@ -64,7 +63,7 @@ void main() {
           home: LeonardShell(
             manifestProbe: probe,
             sessionFactory: _noSession,
-            diagnosticsSnapshotLoader: _noDiagnostics,
+            observationLoader: _noObservation,
           ),
         ),
       );
@@ -91,7 +90,7 @@ void main() {
         home: LeonardShell(
           manifestProbe: probe,
           sessionFactory: _noSession,
-          diagnosticsSnapshotLoader: _noDiagnostics,
+          observationLoader: _noObservation,
         ),
       ),
     );

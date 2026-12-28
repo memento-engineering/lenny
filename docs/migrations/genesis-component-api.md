@@ -77,10 +77,11 @@ genesis.Component buildPerception(genesis.PerceptionContext context) =>
 
 ## Diagnostics wire compatibility
 
-Source code constructs and reads `TreeNode.componentType`. Diagnostics contract
-version 1 deliberately continues to encode and decode the literal `seedType`
-JSON key. A `componentType` JSON key is not emitted. Changing that wire key
-would require a separately versioned protocol migration.
+Diagnostics contract version 1, which kept the literal `seedType` JSON key after
+this rename, is gone. No host serves that tree any more. The DevTools panel reads
+the observation, and `ext.leonard.core.dump_tree` returns the mounted tree as
+text: see
+[Dump the tree](../extension_authoring_guide.md#dump-the-tree).
 
 ## Scope boundary
 

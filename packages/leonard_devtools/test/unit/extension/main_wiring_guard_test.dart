@@ -9,6 +9,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:leonard_devtools/leonard_devtools.dart';
 
 /// Locates the leonard_devtools package whether the test runner's CWD is
 /// the package directory or the repository root.
@@ -41,6 +42,8 @@ File _extensionRoot() =>
 File _shell() => File('${_packageRoot().path}/lib/src/leonard_shell.dart');
 
 File _selfDriveMain() => File('${_packageRoot().path}/dev/selfdrive_main.dart');
+
+File _library() => File('${_packageRoot().path}/lib/leonard_devtools.dart');
 
 File _pubspec() => File('${_packageRoot().path}/pubspec.yaml');
 
@@ -101,18 +104,56 @@ void main() {
     expect(shellSource, contains('acpPanelClient: widget.acpPanelClient'));
   });
 
-  test('_loadDiagnosticsSnapshot borrows the DevTools VM connection and '
-      'calls the on-demand sibling only', () {
-    final String body = _loadDiagnosticsSnapshotBody(source);
-    expect(body, contains('serviceManager.service'));
-    expect(body, contains('mainIsolate'));
-    expect(body, contains('kLeonardExtensionPrefix'));
-    expect(body, contains('core.get_diagnostics_tree'));
-    // The diagnostics loader must NOT ride the observation hot path,
-    // pass stability-policy arguments, or open its own socket.
-    expect(body, isNot(contains('core.get_stable_observation')));
-    expect(body, isNot(contains('action-relative')));
-    expect(body, isNot(contains('vm_service_io.dart')));
+  group('the panel reads the observation', () {
+    test('over the DevTools VM connection, as it is and from a revision', () {
+      final String body = _loadObservationBody(source);
+      expect(body, contains('serviceManager.service'));
+      expect(body, contains('mainIsolate'));
+      expect(body, contains('kLeonardExtensionPrefix'));
+      expect(body, contains('core.get_stable_observation'));
+      expect(body, contains("'policy': 'none'"));
+      expect(body, contains("'since': ?since"));
+      expect(source, contains('observationLoader => _loadObservation;'));
+      // It opens no socket of its own: the web has none to open.
+      expect(source, isNot(contains('vm_service_io.dart')));
+      expect(source, isNot(contains('vmServiceConnectUri')));
+    });
+
+    test('and names the revision it holds from its second call on', () async {
+      final List<String?> sinces = <String?>[];
+      final ObservationPanelController controller = ObservationPanelController(
+        loader: ({String? since}) async {
+          sinces.add(since);
+          return const <String, Object?>{
+            'value': <String, Object?>{
+              'revision': 'k-1',
+              'document': <String, Object?>{},
+            },
+          };
+        },
+      );
+      addTearDown(controller.dispose);
+
+      await controller.refresh();
+      await controller.refresh();
+
+      expect(sinces, <String?>[null, 'k-1']);
+    });
+
+    test('and nothing of the tree it read before', () {
+      expect(
+        _pubspec().readAsStringSync(),
+        isNot(contains('genesis_foundation')),
+      );
+      final String library = _library().readAsStringSync();
+      expect(library, contains("export 'src/observation/"));
+      expect(library, isNot(contains('src/diagnostics/')));
+      expect(library, isNot(contains('Diagnostics')));
+      expect(
+        Directory('${_libDirectory().path}/src/diagnostics').existsSync(),
+        isFalse,
+      );
+    });
   });
 
   test('self-drive entrypoint installs LeonardBinding before shared shell', () {
@@ -242,13 +283,13 @@ void main() {
   });
 }
 
-/// Returns the source of `_loadDiagnosticsSnapshot`: from its declaration
-/// to the start of the next static member, so surrounding methods (the
-/// probe, the session factory) cannot mask a violation.
-String _loadDiagnosticsSnapshotBody(String source) {
-  const marker = '_loadDiagnosticsSnapshot() async {';
+/// Returns the source of `_loadObservation`: from its declaration to the start
+/// of the next static member, so surrounding methods (the probe, the session
+/// factory) cannot mask a violation.
+String _loadObservationBody(String source) {
+  const marker = '_loadObservation({String? since}) async {';
   final start = source.indexOf(marker);
-  expect(start, isNonNegative, reason: '_loadDiagnosticsSnapshot not found');
+  expect(start, isNonNegative, reason: '_loadObservation not found');
   final next = source.indexOf('static ', start + marker.length);
   return next == -1 ? source.substring(start) : source.substring(start, next);
 }
