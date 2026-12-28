@@ -277,5 +277,94 @@ void main() {
         }),
       );
     });
+
+    test('each request names the revision of its own host', () async {
+      final RecordingVmService a = RecordingVmService(
+        extensions: <Map<String, dynamic>>[
+          ext('core', <String>['tap']),
+        ],
+        observation: <String, dynamic>{
+          'revision': 'aaaa-1',
+          'document': <String, dynamic>{
+            'router': <String, dynamic>{'route': '/home'},
+          },
+        },
+      );
+      final RecordingVmService b = RecordingVmService(
+        extensions: <Map<String, dynamic>>[
+          ext('native', <String>['tap']),
+        ],
+        observation: <String, dynamic>{
+          'revision': 'bbbb-4',
+          'document': <String, dynamic>{
+            'native': <String, dynamic>{
+              'fields': <String>['Email'],
+            },
+          },
+        },
+      );
+      // From now on [vm] answers with the changes from [base] to [revision].
+      void sendChanges(
+        RecordingVmService vm,
+        String revision, {
+        required String base,
+        required List<Object> changes,
+      }) => vm.observation
+        ..clear()
+        ..addAll(<String, dynamic>{
+          'revision': revision,
+          'base': base,
+          'changes': changes,
+        });
+      List<Object> goTo(String route) => <Object>[
+        <String, dynamic>{
+          'op': 'replace',
+          'path': '/router/route',
+          'value': route,
+        },
+      ];
+      // The arguments of each observation request to [vm].
+      List<Object?> requests(RecordingVmService vm) => <Object?>[
+        for (final RecordedCall c in vm.calls)
+          if (c.method == 'ext.leonard.core.get_stable_observation') c.args,
+      ];
+      Map<String, dynamic> request([String? since]) => <String, dynamic>{
+        'policy': 'action-relative',
+        'since': ?since,
+      };
+      final MultiHostSession session = MultiHostSession.forTest(
+        <VmServiceClient>[clientOver(a), clientOver(b)],
+      );
+      await session.start('goal', const LeonardConfig());
+      Future<void> expectShows(String route) async {
+        final Observation merged = await session.observe();
+        expect(merged.extensions['router']!.data, <String, dynamic>{
+          'route': route,
+        });
+        expect(merged.extensions['native']!.data, <String, dynamic>{
+          'fields': <String>['Email'],
+        });
+      }
+
+      await expectShows('/home');
+
+      sendChanges(a, 'aaaa-2', base: 'aaaa-1', changes: goTo('/settings'));
+      sendChanges(b, 'bbbb-4', base: 'bbbb-4', changes: <Object>[]);
+      await expectShows('/settings');
+
+      sendChanges(a, 'aaaa-3', base: 'aaaa-2', changes: goTo('/about'));
+      await expectShows('/about');
+
+      expect(requests(a), <Object>[
+        request(),
+        request('aaaa-1'),
+        request('aaaa-2'),
+      ]);
+      expect(requests(b), <Object>[
+        request(),
+        request('bbbb-4'),
+        request('bbbb-4'),
+      ]);
+    });
   });
 }
