@@ -232,12 +232,19 @@ void main() {
     'actionRelativeBudgetMs': '1',
   };
 
+  const Map<String, Object?> throwingFragment = <String, Object?>{
+    'error': <String, Object?>{
+      'message': 'Bad state: boom in diagnostics build',
+      'context': 'building the perception of throwing',
+    },
+  };
+
   // The document of the reply [obs]: the core first, then registration order,
-  // with the idle extension left out and the throwing one isolated.
+  // with the idle extension left out and the throwing one as an error.
   void expectWholeDocument(Map<String, Object?> obs) {
     final Map<String, Object?> document =
         obs['document']! as Map<String, Object?>;
-    expect(document.keys, <String>['core', 'a', 'b', 'oversized']);
+    expect(document.keys, <String>['core', 'a', 'b', 'throwing', 'oversized']);
     expect((document['core']! as Map<String, Object?>).keys, <String>[
       'semantics',
       'route_layers',
@@ -245,6 +252,7 @@ void main() {
     ]);
     expect(document['a'], <String, Object?>{'extensionA': true});
     expect(document['b'], <String, Object?>{'extensionB': 1});
+    expect(document['throwing'], throwingFragment);
   }
 
   group('MergedShape', () {
@@ -337,6 +345,22 @@ void main() {
   });
 
   group('KeptTree', () {
+    test('a failed extension is sent as an error in its place', () async {
+      if (!kDebugMode) return;
+      for (int i = 0; i < 2; i++) {
+        final String body = await binding.invokeServiceExtension(
+          _ext,
+          params(),
+        );
+        final Map<String, Object?> document =
+            ((jsonDecode(body) as Map<String, Object?>)['value']!
+                    as Map<String, Object?>)['document']!
+                as Map<String, Object?>;
+        expect(document['throwing'], throwingFragment);
+        expect(document.keys.toList().indexOf('throwing'), 3);
+      }
+    });
+
     test('ten observations build each perception once', () async {
       if (!kDebugMode) return;
       for (int i = 0; i < 10; i++) {

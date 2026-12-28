@@ -33,6 +33,19 @@ const Map<String, String> _lastReleased = <String, String>{
 const String _announcement =
     '- **Breaking:** an extension builds its perception once';
 
+/// The last version each package released before a failed extension was shown.
+const Map<String, String> _lastReleasedHidingFailures = <String, String>{
+  'leonard_acp': '0.2.2',
+  'leonard_agent': '0.3.5-dev.2',
+  'leonard_cli': '0.4.3',
+  'leonard_contract': '0.3.0',
+  'leonard_flutter': '0.4.5-dev.4',
+  'leonard_host': '0.2.4',
+};
+
+const String _failureAnnouncement =
+    '- **Breaking:** a failed extension is shown in place and never disabled.';
+
 void main() {
   final Directory root = _repositoryRoot();
 
@@ -72,24 +85,41 @@ void main() {
 
   test('each changelog announces the perception that is built once', () {
     _lastReleased.forEach((String package, String version) {
-      final String path = 'packages/$package/CHANGELOG.md';
-      final List<String> lines = File('${root.path}/$path').readAsLinesSync();
-      final List<int> announced = <int>[
-        for (final (int index, String line) in lines.indexed)
-          if (line.startsWith(_announcement)) index,
-      ];
-
-      expect(announced, hasLength(1), reason: path);
-      // The version below and not the word above, which a release replaces.
-      final int newest = lines.indexWhere(
-        (String line) => line.startsWith('## '),
-      );
-      final int released = lines.indexOf('## $version');
-      expect(released, isNonNegative, reason: '$path has no $version');
-      expect(announced.single, greaterThan(newest), reason: path);
-      expect(announced.single, lessThan(released), reason: path);
+      _expectAnnounced(root, package, _announcement, above: version);
     });
   });
+
+  test('each changelog announces the failed extension that is shown in '
+      'place', () {
+    _lastReleasedHidingFailures.forEach((String package, String version) {
+      _expectAnnounced(root, package, _failureAnnouncement, above: version);
+    });
+  });
+}
+
+/// Expects one line of the changelog of [package] to start with
+/// [announcement], below the newest heading and above that of the version
+/// [above].
+void _expectAnnounced(
+  Directory root,
+  String package,
+  String announcement, {
+  required String above,
+}) {
+  final String path = 'packages/$package/CHANGELOG.md';
+  final List<String> lines = File('${root.path}/$path').readAsLinesSync();
+  final List<int> announced = <int>[
+    for (final (int index, String line) in lines.indexed)
+      if (line.startsWith(announcement)) index,
+  ];
+
+  expect(announced, hasLength(1), reason: path);
+  // The version below and not the word above, which a release replaces.
+  final int newest = lines.indexWhere((String line) => line.startsWith('## '));
+  final int released = lines.indexOf('## $above');
+  expect(released, isNonNegative, reason: '$path has no $above');
+  expect(announced.single, greaterThan(newest), reason: path);
+  expect(announced.single, lessThan(released), reason: path);
 }
 
 /// Those of [names] that the text of [file] holds.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking:** a failed extension is shown in place and never disabled.
+  When the whole extension failed, its fragment is
+  `{"error": {"message": …, "context": …}}`, and its component is mounted fresh
+  at the next observation. When one part of it failed, the part is a member
+  `error-<n>` with a `message` and a `context` beside the others, and the rest
+  keeps its `State`. Before, the namespace was left out in both cases.
+  Migration: where you took an absent namespace for a failure, read `error` in
+  its fragment, and put a part that may fail in a component of its own.
 - **Breaking:** the host speaks
   protocol version 3. A reply of `get_stable_observation` holds one `document`
   with every fragment under its namespace, in place of `extensions`, and
@@ -28,10 +36,10 @@
   a component with `ObservationTree` in place of mounting and serializing it by
   hand.
 - An extension whose perception holds a value JSON cannot hold, such as a
-  `DateTime` in a `JsonData`, loses only its own fragment. The whole reply used
-  to fail.
+  `DateTime` in a `JsonData`, shows an error in the place of that value. The
+  whole reply used to fail.
 - **Breaking:** two fields of one name in a `Node` throw a `StateError`, and
-  the extension's fragment is left out. The last one used to win.
+  the extension's fragment is an `error`. The last one used to win.
 
 ## 0.2.4
 

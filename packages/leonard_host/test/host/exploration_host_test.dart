@@ -150,6 +150,12 @@ void main() {
         ],
       );
       expect(await _document(host), <String, Object?>{
+        'undecodable': <String, Object?>{
+          'error-1': <String, Object?>{
+            'message': startsWith('Invalid argument'),
+            'context': startsWith('building JsonData#'),
+          },
+        },
         'demo': <String, Object?>{'count': 0},
       });
     });
@@ -165,9 +171,35 @@ void main() {
       );
 
       expect(await _document(host), <String, Object?>{
+        'undecodable': <String, Object?>{
+          'error': <String, Object?>{
+            'message': contains('NaN'),
+            'context': 'writing the fragment of undecodable',
+          },
+        },
         'demo': <String, Object?>{'count': 0},
       });
       expect(log.single, startsWith('perception of undecodable failed: '));
+    });
+
+    test('a failed extension is sent as an error in its place', () async {
+      final host = ExplorationHost(
+        extensions: <LeonardExtension>[_ThrowingExtension(), _DemoExtension()],
+      );
+
+      for (int i = 0; i < 2; i++) {
+        final Map<String, Object?> document = await _document(host);
+        expect(document, <String, Object?>{
+          'throwing': <String, Object?>{
+            'error': <String, Object?>{
+              'message': 'Bad state: no perception',
+              'context': 'building the perception of throwing',
+            },
+          },
+          'demo': <String, Object?>{'count': 0},
+        });
+        expect(document.keys, <String>['throwing', 'demo']);
+      }
     });
 
     test('ten observations build each perception once', () async {
@@ -302,6 +334,30 @@ class _UndecodableExtension extends LeonardExtension with PerceptionExtension {
   @override
   Component buildPerception() =>
       Node('undecodable', children: <Component>[child]);
+}
+
+/// A perception extension that gives no component.
+class _ThrowingExtension extends LeonardExtension with PerceptionExtension {
+  @override
+  String get namespace => 'throwing';
+
+  @override
+  List<LeonardTool> get tools => const <LeonardTool>[];
+
+  @override
+  Future<void> initialize(ExtensionContext ctx) async {}
+
+  @override
+  Future<BusyState> busyState() async => BusyState.idle;
+
+  @override
+  Future<void> onActionExecuted(ExecutedAction action) async {}
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Component buildPerception() => throw StateError('no perception');
 }
 
 class _BumpTool extends LeonardTool {

@@ -141,10 +141,13 @@ void main() {
         expect(host.read().keys, <String>['before', 'bad', 'after']);
 
         fails = true;
-        expect(host.read(), <String, Object?>{
+        final Map<String, Object?> read = host.read();
+        expect(read, <String, Object?>{
           'before': _goodFragment,
+          'bad': _error('Bad state: boom', 'building _Builds'),
           'after': _goodFragment,
         });
+        expect(read.keys, <String>['before', 'bad', 'after']);
         expect(host.log.single, startsWith('perception of bad failed: '));
         expect(host.log.single, contains('boom'));
         // The trace of the build that threw, to find the line by.
@@ -156,8 +159,58 @@ void main() {
       },
     );
 
+    _test('a build that throws at the top is read as one error that stays the '
+        'same', () async {
+      // Nothing marks the component: it reads this and watches nothing.
+      bool fails = true;
+      final _Host host = _Host(<String, Component Function()>{
+        'bad': () => _Builds(
+          (_) => fails ? throw StateError('boom\nand the second line') : _good,
+        ),
+        'other': () => _good,
+      });
+      // The mount has logged it once.
+      host.log.clear();
+
+      final List<Map<String, Object?>> reads = <Map<String, Object?>>[
+        for (int number = 1; number <= 3; number++) host.read(),
+      ];
+      for (final Map<String, Object?> read in reads) {
+        expect(read, <String, Object?>{
+          'bad': _error('Bad state: boom', 'building _Builds'),
+          'other': _goodFragment,
+        });
+      }
+      expect(host.log, hasLength(3));
+      // The log has all of the text.
+      expect(host.log.last, contains('and the second line'));
+
+      fails = false;
+      expect(host.read(), <String, Object?>{
+        'bad': _goodFragment,
+        'other': _goodFragment,
+      });
+      expect(host.log, hasLength(3));
+    });
+
+    _test('an error fragment is the caller\'s to change', () async {
+      final _Host host = _Host(<String, Component Function()>{
+        'source': () => throw StateError('boom'),
+        'build': () => _Builds((_) => throw StateError('boom')),
+      });
+      final Map<String, Object?> before = host.read();
+      final String text = jsonEncode(before);
+
+      for (final Object? fragment in before.values) {
+        ((fragment! as Map<String, Object?>)['error']! as Map<String, Object?>)
+            .clear();
+      }
+
+      expect(jsonEncode(host.read()), text);
+    });
+
     _test(
-      'a failure beneath the top Node leaves the whole namespace out',
+      'a failure beneath the top Node is read in the place of that part',
       () async {
         final _Value<Object?> at = _Value<Object?>('first');
         final _Counts other = _Counts();
@@ -181,25 +234,26 @@ void main() {
 
         at.set(DateTime(2020));
         for (int number = 2; number <= 4; number++) {
-          final Map<String, Object?> read = host.read();
-          expect(read, <String, Object?>{
+          expect(host.read(), <String, Object?>{
+            'bad': <String, Object?>{
+              'ok': true,
+              'error-1': _part(startsWith('Invalid argument')),
+            },
             'other': <String, Object?>{'observation': number},
           });
-          expect(jsonEncode(read), isNot(contains('error-')));
-          expect(host.log, hasLength(number - 1));
-          expect(host.log.last, startsWith('perception of bad failed: '));
+          expect(host.log.single, startsWith('perception of bad failed: '));
         }
 
         at.set('last');
         expect(host.read()['bad'], <String, Object?>{'ok': true, 'at': 'last'});
-        expect(host.log, hasLength(3));
+        expect(host.log, hasLength(1));
         expect(other.inits, 1);
         expect(other.disposals, 0);
       },
     );
 
-    _test('a nested failure is logged at every read while nothing marks the '
-        'component', () async {
+    _test('a part that nothing marks stays an error and is logged '
+        'once', () async {
       Object? at = DateTime(2020);
       final _Host host = _Host(<String, Component Function()>{
         'bad': () => _Builds(
@@ -210,25 +264,161 @@ void main() {
         ),
         'other': () => _good,
       });
-
-      for (int reads = 1; reads <= 3; reads++) {
-        final int before = host.log.length;
-        expect(host.read(), <String, Object?>{'other': _goodFragment});
-        expect(host.log.length, before + 1);
-        expect(host.log.last, startsWith('perception of bad failed: '));
+      void expectError() {
+        expect(host.read(), <String, Object?>{
+          'bad': <String, Object?>{
+            'error-1': _part(startsWith('Invalid argument')),
+          },
+          'other': _goodFragment,
+        });
+        expect(host.log.single, startsWith('perception of bad failed: '));
       }
 
+      for (int reads = 1; reads <= 3; reads++) {
+        expectError();
+      }
+
+      // The fault is over, and nothing tells the part.
       at = 'over';
-      final int before = host.log.length;
+      expectError();
+    });
+
+    _test('a part that throws is read as an error beside the others and their '
+        'State stays', () async {
+      final _Counts counts = _Counts();
+      final _Value<bool> fails = _Value<bool>(false);
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            const Field('ok', true),
+            _Probe(counts, watchesClock: true),
+            _Shows(
+              fails,
+              (bool fails) => fails
+                  ? throw StateError('no part')
+                  : const Field('part', 'fine'),
+            ),
+          ],
+        ),
+      });
       expect(host.read(), <String, Object?>{
-        'bad': <String, Object?>{'at': 'over'},
+        'a': <String, Object?>{
+          'ok': true,
+          'probe': <String, Object?>{'observation': 1},
+          'part': 'fine',
+        },
+      });
+
+      fails.set(true);
+      for (int number = 2; number <= 4; number++) {
+        expect(host.read(), <String, Object?>{
+          'a': <String, Object?>{
+            'ok': true,
+            'probe': <String, Object?>{'observation': number},
+            'error-1': _part(
+              'Bad state: no part',
+              context: startsWith('building _ShowsValue<bool>#'),
+            ),
+          },
+        });
+      }
+      expect(host.log, hasLength(1));
+
+      fails.set(false);
+      expect(host.read(), <String, Object?>{
+        'a': <String, Object?>{
+          'ok': true,
+          'probe': <String, Object?>{'observation': 5},
+          'part': 'fine',
+        },
+      });
+      expect(counts.inits, 1);
+      expect(counts.disposals, 0);
+      expect(host.log, hasLength(1));
+    });
+
+    _test('an error that a dispose throws is logged and costs no '
+        'State', () async {
+      final _Counts kept = _Counts();
+      final _Counts taken = _Counts()..failsInDispose = true;
+      final _Value<bool> shows = _Value<bool>(true);
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => Node(
+          'a',
+          children: <Component>[
+            Node('kept', children: <Component>[_Probe(kept)]),
+            _Shows(
+              shows,
+              (bool shows) =>
+                  shows ? _Probe(taken) : const Field('after', 'new'),
+            ),
+          ],
+        ),
+      });
+      const Map<String, Object?> probe = <String, Object?>{
+        'probe': <String, Object?>{'observation': null},
+      };
+      expect(host.read(), <String, Object?>{
+        'a': <String, Object?>{'kept': probe, ...probe},
+      });
+
+      shows.set(false);
+      for (int reads = 1; reads <= 2; reads++) {
+        expect(host.read(), <String, Object?>{
+          'a': <String, Object?>{'kept': probe, 'after': 'new'},
+        });
+      }
+
+      expect(taken.disposals, 1);
+      expect(host.log.single, contains('no dispose'));
+      expect(kept.inits, 1);
+      expect(kept.disposals, 0);
+    });
+
+    _test('an error no component holds is read as an error and never as the '
+        'earlier data', () async {
+      Component watching(_Value<int> value, bool Function() fails) => _Builds(
+        (_) => StateNotifierProvider<_Value<int>, int>.value(
+          value: value,
+          child: _Depends(fails),
+        ),
+      );
+      bool fails = false;
+      final _Value<int> value = _Value<int>(1);
+      final _Host host = _Host(<String, Component Function()>{
+        'top': () => watching(value, () => fails),
+        'beneath': () => Node(
+          'beneath',
+          children: <Component>[watching(value, () => fails)],
+        ),
+        'other': () => _good,
+      });
+      Map<String, Object?> shows(int value) => <String, Object?>{
+        'top': <String, Object?>{'value': value},
+        'beneath': <String, Object?>{
+          'depends': <String, Object?>{'value': value},
+        },
+        'other': _goodFragment,
+      };
+      expect(host.read(), shows(1));
+
+      fails = true;
+      value.set(2);
+      expect(host.read(), <String, Object?>{
+        'top': _error('Bad state: no dependencies', 'building _Depends'),
+        'beneath': _error('Bad state: no dependencies', 'building _Depends'),
         'other': _goodFragment,
       });
-      expect(host.log, hasLength(before));
+      expect(host.log, hasLength(2));
+
+      fails = false;
+      expect(host.read(), shows(2));
+      expect(host.log, hasLength(2));
     });
 
     _test(
-      'two children of one name leave the namespace out while the fault lasts',
+      'two children of one name are read as an error while the fault lasts',
       () => _expectRefusedPaint(
         fault: const Node(
           'a',
@@ -239,7 +429,7 @@ void main() {
     );
 
     _test(
-      'two data at the top leave the namespace out while the fault lasts',
+      'two data at the top are read as an error while the fault lasts',
       () => _expectRefusedPaint(
         fault: const Fragment(children: <Component>[Node('a'), Node('b')]),
         says: 'shows 2 at its top',
@@ -266,7 +456,13 @@ void main() {
       );
       mark.set(1);
       for (int reads = 1; reads <= 3; reads++) {
-        expect(host.read(), <String, Object?>{'other': _goodFragment});
+        expect(host.read(), <String, Object?>{
+          'a': _error(
+            contains('two children named "x"'),
+            'writing the fragment of a',
+          ),
+          'other': _goodFragment,
+        });
         expect(host.log, hasLength(reads));
         expect(host.log.last, startsWith('perception of a failed: '));
       }
@@ -285,7 +481,10 @@ void main() {
       });
 
       for (int reads = 1; reads <= 2; reads++) {
-        expect(host.read().keys, <String>['other']);
+        expect(host.read(), <String, Object?>{
+          'bad': _error('Bad state: no init', 'building _Perception'),
+          'other': <String, Object?>{'observation': null},
+        });
         expect(host.log.last, startsWith('perception of bad failed: '));
         expect(host.log.last, contains('no init'));
       }
@@ -308,7 +507,10 @@ void main() {
         'other': () => _good,
       });
 
-      expect(host.read(), <String, Object?>{'other': _goodFragment});
+      expect(host.read(), <String, Object?>{
+        'bad': _error(startsWith('Invalid argument'), 'building _Perception'),
+        'other': _goodFragment,
+      });
       expect(host.log.last, startsWith('perception of bad failed: '));
     });
 
@@ -336,7 +538,7 @@ void main() {
       expect(host.log, hasLength(1));
     });
 
-    _test('a NaN costs only its own fragment and its State stays', () async {
+    _test('a NaN is read as an error and its State stays', () async {
       final _Counts counts = _Counts();
       final _Value<double> value = _Value<double>(1.5);
       final _Host host = _Host(<String, Component Function()>{
@@ -353,7 +555,10 @@ void main() {
       for (final double bad in <double>[double.nan, double.infinity]) {
         value.set(bad);
         host.log.clear();
-        expect(host.read(), <String, Object?>{'other': _goodFragment});
+        expect(host.read(), <String, Object?>{
+          'a': _error(contains('$bad'), 'writing the fragment of a'),
+          'other': _goodFragment,
+        });
         expect(host.log.single, startsWith('perception of a failed: '));
         expect(host.tree.project('a'), isNull);
       }
@@ -364,7 +569,8 @@ void main() {
       expect(counts.disposals, 0);
     });
 
-    _test('a source that throws at the mount is left out and logged', () async {
+    _test('a source that throws is read as an error in its place and is not '
+        'called again', () async {
       int calls = 0;
       final _Host host = _Host(<String, Component Function()>{
         'bad': () {
@@ -376,8 +582,17 @@ void main() {
       expect(host.log.single, startsWith('perception of bad failed: '));
       expect(host.log.single, contains('no component'));
 
-      expect(host.read(), <String, Object?>{'other': _goodFragment});
-      expect(host.read(), <String, Object?>{'other': _goodFragment});
+      for (int reads = 1; reads <= 3; reads++) {
+        final Map<String, Object?> read = host.read();
+        expect(read, <String, Object?>{
+          'bad': _error(
+            'Bad state: no component',
+            'building the perception of bad',
+          ),
+          'other': _goodFragment,
+        });
+        expect(read.keys, <String>['bad', 'other']);
+      }
       expect(host.tree.project('bad'), isNull);
       expect(calls, 1);
       expect(host.log, hasLength(1));
@@ -393,18 +608,28 @@ void main() {
       );
       addTearDown(tree.dispose);
 
-      expect(tree.read(), <String, Object?>{'other': _goodFragment});
+      expect(tree.read(), <String, Object?>{
+        'bad': _error('Bad state: boom', 'building _Builds'),
+        'other': _goodFragment,
+      });
     });
 
     _test(
-      'an exception with no text of its own is logged by its type',
+      'an exception with no text of its own is named by its type',
       () async {
         final _Host host = _Host(<String, Component Function()>{
+          'source': () => throw _Mute(),
+          'empty': () => throw const _Empty(),
           'bad': () => _Builds((_) => throw _Mute()),
           'other': () => _good,
         });
 
-        expect(host.read(), <String, Object?>{'other': _goodFragment});
+        expect(host.read(), <String, Object?>{
+          'source': _error('_Mute', 'building the perception of source'),
+          'empty': _error('_Empty', 'building the perception of empty'),
+          'bad': _error('_Mute', 'building _Builds'),
+          'other': _goodFragment,
+        });
         expect(host.log.last, startsWith('perception of bad failed: _Mute'));
       },
     );
@@ -478,33 +703,35 @@ void main() {
   });
 
   group('project', () {
-    _test(
-      'project gives null for a namespace the last read left out',
-      () async {
-        final _Value<Component> shown = _Value<Component>(_good);
-        final _Host host = _Host(<String, Component Function()>{
-          'a': () => _Shows(shown, (Component shown) => shown),
-          'other': () => _good,
-        });
-        void expectLeftOut(Component fault) {
-          shown.set(_good);
-          host.read();
-          expect(host.tree.project('a')!.properties.single.name, 'ok');
-          shown.set(fault);
-          host.read();
-          expect(host.tree.project('a'), isNull);
-          expect(host.tree.project('other')!.properties.single.name, 'ok');
-        }
+    _test('project gives null for a namespace that failed whole or shows '
+        'nothing', () async {
+      final _Value<Component> shown = _Value<Component>(_good);
+      final _Host host = _Host(<String, Component Function()>{
+        'a': () => _Shows(shown, (Component shown) => shown),
+        'other': () => _good,
+      });
+      void show(Component next) {
+        shown.set(_good);
+        host.read();
+        expect(host.tree.project('a')!.properties.single.name, 'ok');
+        shown.set(next);
+        host.read();
+        expect(host.tree.project('other')!.properties.single.name, 'ok');
+      }
 
-        expectLeftOut(
-          Node('a', children: <Component>[JsonData('at', DateTime(2020))]),
-        );
-        expectLeftOut(
-          const Node('a', children: <Component>[Field('x', 1), Field('x', 2)]),
-        );
-        expectLeftOut(const Fragment());
-      },
-    );
+      show(
+        const Node('a', children: <Component>[Field('x', 1), Field('x', 2)]),
+      );
+      expect(host.tree.project('a'), isNull);
+      show(_Builds((_) => throw StateError('boom')));
+      expect(host.tree.project('a'), isNull);
+      show(const Fragment());
+      expect(host.tree.project('a'), isNull);
+
+      // A part that failed leaves the rest, and is there as what it is.
+      show(Node('a', children: <Component>[JsonData('at', DateTime(2020))]));
+      expect(host.tree.project('a')!.properties.single.name, 'at');
+    });
 
     _test('gives null before a read, for an unknown namespace and for a top '
         'that shows no Node', () async {
@@ -637,6 +864,20 @@ void main() {
 const Node _good = Node('good', children: <Component>[Field('ok', true)]);
 const Map<String, Object?> _goodFragment = <String, Object?>{'ok': true};
 
+/// The fragment of a namespace that failed whole. [message] is the text or a
+/// [Matcher] of it.
+Map<String, Object?> _error(Object message, String context) =>
+    <String, Object?>{
+      'error': <String, Object?>{'message': message, 'context': context},
+    };
+
+/// What stands in the place of a part that failed, by default a [JsonData].
+Map<String, Object?> _part(Object message, {Object? context}) =>
+    <String, Object?>{
+      'message': message,
+      'context': context ?? startsWith('building JsonData#'),
+    };
+
 /// Declares a test whose [body] runs in a zone of its own, and which fails on
 /// an error that reached that zone instead of the log.
 void _test(String name, Future<void> Function() body) {
@@ -682,7 +923,10 @@ Future<void> _expectRefusedPaint({
 
   shown.set(fault);
   for (int reads = 1; reads <= 2; reads++) {
-    expect(host.read(), <String, Object?>{'other': _goodFragment});
+    expect(host.read(), <String, Object?>{
+      'a': _error(contains(says), 'writing the fragment of a'),
+      'other': _goodFragment,
+    });
     expect(host.log, hasLength(reads));
     expect(host.log.last, startsWith('perception of a failed: '));
     expect(host.log.last, contains(says));
@@ -731,6 +975,13 @@ enum _Mode { slow }
 class _Mute implements Exception {
   @override
   String toString() => throw StateError('no text');
+}
+
+class _Empty implements Exception {
+  const _Empty();
+
+  @override
+  String toString() => '';
 }
 
 class _Value<T> extends StateNotifier<T> {
@@ -807,6 +1058,31 @@ class _ProbeState extends State<_Probe> {
       ],
     );
   }
+}
+
+/// Shows the number it watches. Its `didChangeDependencies`, which no
+/// component above holds when that number changes, throws while [fails] is true.
+class _Depends extends StatefulComponent {
+  const _Depends(this.fails);
+
+  final bool Function() fails;
+
+  @override
+  State<_Depends> createState() => _DependsState();
+}
+
+class _DependsState extends State<_Depends> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (component.fails()) throw StateError('no dependencies');
+  }
+
+  @override
+  Component build(BuildContext context) => Node(
+    'depends',
+    children: <Component>[Field('value', context.watch<int>())],
+  );
 }
 
 /// Shows what [builder] makes of the value, built when the value changes and

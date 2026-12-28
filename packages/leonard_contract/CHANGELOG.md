@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking:** a failed extension is shown in place and never disabled.
+  When the whole extension failed, its fragment is
+  `{"error": {"message": …, "context": …}}`, and its component is mounted fresh
+  at the next observation. When one part of it failed, the part is a member
+  `error-<n>` with a `message` and a `context` beside the others, and the rest
+  keeps its `State`. Before, the namespace was left out in both cases.
+  Migration: where you took an absent namespace for a failure, read `error` in
+  its fragment, and put a part that may fail in a component of its own.
 - **Breaking:** `kLeonardProtocolVersion` is `'3'`. A host of
   protocol version 3 files every fragment under its namespace in one
   `document`, the core's among them, as in

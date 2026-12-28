@@ -57,7 +57,13 @@ void main() {
             as Map<String, Object?>;
     final Map<String, Object?> document =
         obs['document']! as Map<String, Object?>;
-    expect(document.keys, <String>['core', 'healthy']);
+    expect(document.keys, <String>['core', 'unencodable', 'healthy']);
+    expect(document['unencodable'], <String, Object?>{
+      'error': <String, Object?>{
+        'message': contains('NaN'),
+        'context': 'writing the fragment of unencodable',
+      },
+    });
     expect(document['healthy'], <String, Object?>{'value': 1});
   });
 }
