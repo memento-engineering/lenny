@@ -371,7 +371,7 @@ void main() {
       ];
       // Core, then the two extensions registered after the one left out.
       expect(properties, hasLength(3));
-      expect(properties[0], contains('semantics'));
+      expect(properties[0], contains('route_layers'));
       expect(properties[1], <String>['ok']);
       expect(properties[2], <String>['payload']);
     });
