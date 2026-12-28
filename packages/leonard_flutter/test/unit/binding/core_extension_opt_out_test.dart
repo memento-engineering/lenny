@@ -8,6 +8,8 @@
 /// surface (including `core.*`) without booting a real widget tree.
 library;
 
+import 'dart:convert';
+
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_flutter/leonard_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,17 +44,26 @@ class _NoopTool extends LeonardTool {
 }
 
 void main() {
-  tearDown(() async => LeonardBinding.debugReset());
+  late LeonardBinding binding;
 
-  test('installCoreExtension: false allows a user "core" extension and omits '
-      'the real core tool surface', () async {
-    final LeonardBinding binding = LeonardBinding.ensureInitialized(
+  setUpAll(() {
+    binding = LeonardBinding.ensureInitialized(
       extensions: <LeonardExtension>[_UserCoreExtension()],
       installCoreExtension: false,
     )!;
-    // Extension initialization runs in a microtask; flush before
+    binding.debugSetPolicyLoopSeamsForTesting(
+      waitForFrame: () async {},
+      nowMs: () => 100,
+    );
+  });
+
+  tearDownAll(() async => LeonardBinding.debugReset());
+
+  test('installCoreExtension: false allows a user "core" extension and omits '
+      'the real core tool surface', () async {
+    // Extension initialization runs in a microtask; wait for it before
     // inspecting the merged tool map.
-    await Future<void>.delayed(Duration.zero);
+    await binding.extensionsReady;
 
     final Map<String, LeonardTool> merged = binding.extensionRegistry
         .mergedTools();
@@ -71,5 +82,33 @@ void main() {
       isNot(contains('core.done')),
       reason: 'real CoreExtension tools must NOT be registered',
     );
+  });
+
+  test('the reply keeps the core members without CoreExtension', () async {
+    binding.debugAppendError('an error in the ring', null);
+
+    final String body = await binding.invokeServiceExtension(
+      'ext.leonard.core.get_stable_observation',
+      const <String, String>{'actionRelativeBudgetMs': '1'},
+    );
+    final Map<String, Object?> obs =
+        (jsonDecode(body) as Map<String, Object?>)['value']!
+            as Map<String, Object?>;
+
+    expect(obs.keys, <String>[
+      'semantics',
+      'route_layers',
+      'errors',
+      'stability',
+      'extensions',
+    ]);
+    expect(obs['semantics'], isA<List<Object?>>());
+    expect(obs['route_layers'], isA<List<Object?>>());
+    expect(
+      ((obs['errors']! as List<Object?>).single!
+          as Map<String, Object?>)['message'],
+      'an error in the ring',
+    );
+    expect(obs['extensions'], isEmpty);
   });
 }

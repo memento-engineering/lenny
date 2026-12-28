@@ -5,6 +5,7 @@ import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_flutter/leonard_flutter.dart';
 import 'package:leonard_flutter/src/observation/observation_request.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_tree/data.dart' as genesis;
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
@@ -132,8 +133,8 @@ void main() {
                 as Map<String, Object?>;
         final Map<String, Object?> extensions =
             obs['extensions']! as Map<String, Object?>;
-        // The thrower extension produces no fragment (the loop's try/catch
-        // isolated it), but healthy extension's fragment is present and untouched.
+        // The thrower extension produces no fragment (its document is the only
+        // one it cost), but healthy extension's fragment is present and untouched.
         expect(extensions.containsKey('thrower'), isFalse);
         expect((extensions['healthy']! as Map<String, Object?>)['ok'], isTrue);
       },
@@ -219,6 +220,78 @@ void main() {
       // Soft assertion: when print did fire, it must mention the field.
       if (printed.isNotEmpty) {
         expect(printed.join('\n'), contains('actionRelativeBudgetMs'));
+      }
+    });
+  });
+
+  group('Overlap', () {
+    test('two overlapping observations each return their own '
+        'semantics', () async {
+      if (!kDebugMode) return;
+      void show(String? label) {
+        binding.attachRootWidget(
+          binding.wrapWithDefaultView(
+            label == null
+                ? const SizedBox.shrink()
+                : Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Center(
+                      child: Semantics(
+                        container: true,
+                        label: label,
+                        child: const SizedBox(width: 50, height: 50),
+                      ),
+                    ),
+                  ),
+          ),
+        );
+        binding.handleBeginFrame(Duration.zero);
+        binding.handleDrawFrame();
+      }
+
+      Future<Set<Object?>> labels({required bool screenshot}) async {
+        final String body = await binding.invokeServiceExtension(
+          _ext,
+          <String, String>{
+            'actionRelativeBudgetMs': '1',
+            'includeScreenshot': '$screenshot',
+          },
+        );
+        final Map<String, Object?> obs =
+            (jsonDecode(body) as Map<String, Object?>)['value']!
+                as Map<String, Object?>;
+        expect(obs.containsKey('screenshot_png_b64'), screenshot);
+        return <Object?>{
+          for (final Object? node in obs['semantics']! as List<Object?>)
+            (node! as Map<String, Object?>)['label'],
+        };
+      }
+
+      final SemanticsHandle handle = binding.ensureSemantics();
+      final Completer<void> captureEntered = Completer<void>();
+      final Completer<String?> captured = Completer<String?>();
+      binding.debugSetScreenshotCaptureForTesting(() {
+        captureEntered.complete();
+        return captured.future;
+      });
+      try {
+        show('first');
+        final Future<Set<Object?>> held = labels(screenshot: true);
+        await captureEntered.future;
+
+        show('second');
+        final Set<Object?> second = await labels(screenshot: false);
+        captured.complete('AAAA');
+        final Set<Object?> first = await held;
+
+        expect(first, contains('first'));
+        expect(first, isNot(contains('second')));
+        expect(second, contains('second'));
+        expect(second, isNot(contains('first')));
+      } finally {
+        binding.debugSetScreenshotCaptureForTesting(null);
+        show(null);
+        handle.dispose();
       }
     });
   });

@@ -117,6 +117,7 @@ void main() {
 
     expect(extensions['canonical_fixture'], <String, Object?>{
       'host': 'flutter',
+      'observation': 1,
     });
   });
 }

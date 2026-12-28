@@ -7,8 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
 import 'package:leonard_contract/leonard_contract.dart'
     show kLeonardExtensionPrefix, kLeonardProtocolVersion;
+import '../contract/observation_tree.dart';
 import '../contract/perception_extension.dart';
-import '../contract/perception_reader.dart';
 import '../contract/extension.dart';
 import '../contract/registry.dart';
 import '../core_tools/dispatch.dart';
@@ -115,12 +115,30 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// entries. Started in [ensureInitialized].
   late final Stopwatch _sessionClock;
 
-  /// Reads every perception tree: core's and each extension's, for an
-  /// observation and for the diagnostics tree. It mounts one tree at a time
-  /// and takes it down again; one reader for all of them keeps node ids
-  /// distinct within a diagnostics reply. Disposed via teardown in
-  /// [_wireExtensions].
-  final PerceptionReader _perceptionReader = PerceptionReader();
+  /// The semantics capture the core perception shows. Set for each
+  /// observation, right before the tree is read.
+  final CoreSemantics _coreSemantics = CoreSemantics();
+
+  /// The perception of the host itself. One instance, whether [CoreExtension]
+  /// or the binding hands it to the tree.
+  late final CorePerception _corePerception = CorePerception(
+    _coreSemantics,
+    () => <Map<String, Object?>>[
+      for (final ErrorEntry e in _errors.entries) e.toJson(),
+    ],
+  );
+
+  /// Keeps every perception mounted, core's and each extension's, and reads
+  /// them for an observation and for the diagnostics tree. Made when the
+  /// extensions have initialized, and null before that and after the teardown
+  /// that [_wireExtensions] registers.
+  ObservationTree? _observationTree;
+
+  /// Set by that teardown, so that no tree is mounted after it.
+  bool _tornDown = false;
+
+  /// Test-only override of the screenshot capture of [getStableObservation].
+  Future<String?> Function()? _screenshotCaptureForTesting;
 
   /// Async teardown callbacks registered by user code via
   /// `LeonardAppContext.onTeardown`. Drained LIFO from
@@ -229,7 +247,12 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     // `ensureInitialized` invocation) always installs the real
     // CoreExtension.
     if (_installCoreExtension) {
-      _extensionRegistry.register(CoreExtension(semantics: _semanticsCapture));
+      _extensionRegistry.register(
+        CoreExtension(
+          semantics: _semanticsCapture,
+          perception: _corePerception,
+        ),
+      );
     }
     // Register each unique extension namespace into the registry. The
     // public `extensions` getter preserves the verbatim list (including
@@ -246,7 +269,11 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       }
     }
     _installErrorHooks();
-    _teardowns.add(() async => _perceptionReader.dispose());
+    _teardowns.add(() async {
+      _tornDown = true;
+      _observationTree?.dispose();
+      _observationTree = null;
+    });
     _registerCoreExtensions();
     _registerDiagnosticsExtension();
     // Run extension initialization in a microtask so it completes before the
@@ -256,11 +283,40 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
     scheduleMicrotask(() async {
       try {
         await _extensionRegistry.initializeAll();
+        // After initialize, which sets up the state a perception reads.
+        if (!_tornDown) _observationTree = _mountObservationTree();
         _registerExtensionToolExtensions();
       } finally {
         if (!_extensionsReady.isCompleted) _extensionsReady.complete();
       }
     });
+  }
+
+  /// Mounts the perception of the host and of every registered extension.
+  ///
+  /// The core comes first, with or without [CoreExtension]. An extension that
+  /// stands in for `core` and has a perception takes its place. A
+  /// [CoreExtension] that was given none brought nothing to put there, so the
+  /// core of the host stays.
+  ObservationTree _mountObservationTree() => ObservationTree(
+    sources: <String, genesis.Component Function()>{
+      'core': () => _corePerception,
+      for (final LeonardExtension e in _extensionRegistry.extensions)
+        if (e is PerceptionExtension &&
+            !(e is CoreExtension && e.perception == null))
+          e.namespace: e.buildPerception,
+    },
+    log: (String message) => developer.log(message, name: 'exploration'),
+  );
+
+  /// The mounted tree, once the extensions are ready.
+  ///
+  /// Throws [StateError] when there is none, because the binding was torn down
+  /// or the tree could not be mounted.
+  Future<ObservationTree> _mountedTree() async {
+    await extensionsReady;
+    return _observationTree ??
+        (throw StateError('LeonardBinding has no observation tree mounted'));
   }
 
   /// High-level entry point. Make this the FIRST Flutter-touching line
@@ -612,9 +668,15 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// Compose the stable-observation bundle for the current turn.
   ///
   /// Polls the framework signals + every extension's `busyState()`
-  /// until [req]'s policy terminates, then captures the merged JSON
-  /// observation: core fragment + per-extension fragments under
-  /// `extensions.<namespace>`.
+  /// until [req]'s policy terminates, then captures the semantics tree and
+  /// reads the mounted perceptions: the core's members at the top level, then
+  /// `stability`, the screenshot when it was asked for, and one fragment for
+  /// each other namespace under `extensions.<namespace>`.
+  ///
+  /// Waits for [extensionsReady] first. An extension that fails or shows
+  /// nothing is left out. When the core shows no `semantics` list the request
+  /// throws a [StateError]: the agent takes a reply with none for one of a
+  /// host that has no screen. The next request reads afresh.
   ///
   /// The observation is sent whole. The agent applies the byte budgets to the
   /// reply.
@@ -625,6 +687,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   Future<Map<String, Object?>> getStableObservation(
     ObservationRequest req,
   ) async {
+    final ObservationTree tree = await _mountedTree();
     final PolicyLoop loop = PolicyLoop(
       snapshot: frameworkBusySnapshot,
       pollBusyStates: () async => _extensionRegistry.busyStateAll(),
@@ -643,85 +706,46 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       settled: tick.settled,
     );
 
-    Future<String?> screenshotCaptureOrNull() async {
-      try {
-        final ScreenshotResult sr = await captureScreenshot();
-        return sr.pngBase64;
-      } on ScreenshotUnavailable {
-        return null;
-      }
+    final SemanticsSnapshot snapshot = await _semanticsCapture
+        .captureSnapshotAsync();
+    // Nothing is awaited between these two, so an observation that overlaps
+    // this one cannot put its capture in between.
+    _coreSemantics.show(snapshot);
+    final Map<String, Map<String, Object?>> fragments = tree.read();
+
+    final Map<String, Object?>? core = fragments.remove('core');
+    if (core == null || core['semantics'] is! List) {
+      throw StateError('the core observation shows no semantics');
     }
+    final String? screenshot = req.includeScreenshot
+        ? await (_screenshotCaptureForTesting ?? _captureScreenshotOrNull)()
+        : null;
+    return <String, Object?>{
+      ...core,
+      'stability': stability.toJson(),
+      if (screenshot != null) 'screenshot_png_b64': screenshot,
+      'extensions': fragments,
+    };
+  }
 
-    // Core fragment via the SINGLE perception path: compute the core
-    // primitives, build the core Component from them, read it.
-    // The reader leaves out the top Node('core') name and gives
-    // {semantics, route_layers, errors, stability[, screenshot_png_b64]} in
-    // that key order.
-    // Nodes and route layers come from one walk; the snapshot is local so
-    // concurrent observations never read each other's layers.
-    SemanticsSnapshot snapshot = SemanticsSnapshot.empty;
-    final CoreFragmentValues coreValues = await computeCoreFragmentValues(
-      captureSemantics: () async =>
-          (snapshot = await _semanticsCapture.captureSnapshotAsync()).nodes,
-      routeLayersProvider: () => snapshot.routeLayers,
-      readErrors: () => _errors.entries,
-      stability: stability,
-      includeScreenshot: req.includeScreenshot,
-      captureScreenshot: req.includeScreenshot ? screenshotCaptureOrNull : null,
-    );
-    final Map<String, Object?> core = _perceptionReader.read(
-      buildCorePerceptionComponent(
-        semantics: coreValues.semantics,
-        routeLayers: coreValues.routeLayers,
-        errors: coreValues.errors,
-        stability: coreValues.stability,
-        screenshot: coreValues.screenshot,
-      ),
-    );
-
-    final Map<String, Object?> extensionsOut = <String, Object?>{};
-
-    // SINGLE observation loop, registration order. Tools-only extensions
-    // (no PerceptionExtension mixin) contribute no fragment — exactly
-    // mirroring the retired observe() => null. For each PerceptionExtension:
-    // prepareForObservation() (side-effect seam) runs FIRST, then the
-    // idle gate (reproduces observe()==null suppression), then
-    // build → read under build isolation.
-    for (final LeonardExtension extension in _extensionRegistry.extensions) {
-      if (extension is! PerceptionExtension) continue;
-      final PerceptionExtension pp = extension;
-      final String ns = extension.namespace;
-      try {
-        pp.prepareForObservation();
-        if (pp.isPerceptionIdle()) continue;
-        final Map<String, Object?> frag = _perceptionReader.read(
-          pp.buildPerception(),
-        );
-        // Encoded for its throw alone: a value the reader lets through and JSON
-        // cannot write, such as NaN, must cost this extension its fragment and
-        // not the app its whole reply.
-        jsonEncode(frag);
-        extensionsOut[ns] = frag;
-      } catch (err, st) {
-        developer.log(
-          'extension $ns threw during observation: $err\n$st',
-          name: 'exploration',
-        );
-      }
+  static Future<String?> _captureScreenshotOrNull() async {
+    try {
+      final ScreenshotResult sr = await captureScreenshot();
+      return sr.pngBase64;
+    } on ScreenshotUnavailable {
+      return null;
     }
-
-    return <String, Object?>{...core, 'extensions': extensionsOut};
   }
 
   /// Builds the on-demand diagnostics projection served by
   /// `ext.leonard.core.get_diagnostics_tree`.
   ///
-  /// Captures the CURRENT core values without running the policy loop or
-  /// taking a screenshot, then projects the core perception tree and every
-  /// non-idle registry extension's perception tree through the shared
-  /// [PerceptionReader], under one UTC timestamp, repeating the hot path's
-  /// `prepareForObservation` → idle gate → build failure-isolation order.
+  /// Captures the semantics tree and reads the mounted perceptions as
+  /// [getStableObservation] does, without running the policy loop or taking a
+  /// screenshot. Then projects each namespace that read returned, the core
+  /// first, with [ObservationTree.project], under one UTC timestamp.
   Future<genesis.TreeSnapshot> _buildDiagnosticsTree() async {
+    final ObservationTree tree = await _mountedTree();
     final DateTime projectedAt = DateTime.now().toUtc();
     final FrameworkBusySnapshot busyNow = frameworkBusySnapshot();
     // No policy loop runs here, so settled reports the framework as it is.
@@ -733,41 +757,17 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
       extensionsBusy: const <ExtensionBusy>[],
       settled: !busyNow.isAnyBusy,
     );
-    // Nodes and route layers come from one walk; the snapshot is local so
-    // concurrent observations never read each other's layers.
-    SemanticsSnapshot snapshot = SemanticsSnapshot.empty;
-    final CoreFragmentValues coreValues = await computeCoreFragmentValues(
-      captureSemantics: () async =>
-          (snapshot = await _semanticsCapture.captureSnapshotAsync()).nodes,
-      routeLayersProvider: () => snapshot.routeLayers,
-      readErrors: () => _errors.entries,
-      stability: stability,
-      includeScreenshot: false,
-      captureScreenshot: null,
-    );
-    final genesis.TreeNode core = _perceptionReader.project(
-      buildCorePerceptionComponent(
-        semantics: coreValues.semantics,
-        routeLayers: coreValues.routeLayers,
-        errors: coreValues.errors,
-        stability: coreValues.stability,
-        screenshot: null,
-      ),
-    );
-    final List<genesis.TreeNode> children = <genesis.TreeNode>[core];
-    for (final LeonardExtension extension in _extensionRegistry.extensions) {
-      if (extension is! PerceptionExtension) continue;
-      try {
-        extension.prepareForObservation();
-        if (extension.isPerceptionIdle()) continue;
-        children.add(_perceptionReader.project(extension.buildPerception()));
-      } catch (error, stack) {
-        developer.log(
-          'extension ${extension.namespace} threw during diagnostics: '
-          '$error\n$stack',
-          name: 'exploration',
-        );
-      }
+    final SemanticsSnapshot snapshot = await _semanticsCapture
+        .captureSnapshotAsync();
+    // Nothing is awaited from here on: see [getStableObservation].
+    _coreSemantics.show(snapshot);
+    final List<genesis.TreeNode> children = <genesis.TreeNode>[];
+    for (final String namespace in tree.read().keys) {
+      final genesis.TreeNode? node = tree.project(namespace);
+      if (node == null) continue;
+      children.add(
+        namespace == 'core' ? _withStability(node, stability) : node,
+      );
     }
     return genesis.TreeSnapshot(
       contractVersion: 1,
@@ -778,6 +778,31 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
         properties: const <genesis.DiagnosticsProperty>[],
         children: children,
       ),
+    );
+  }
+
+  /// [core] with [stability] as its last property. It describes one reply, so
+  /// it is not in the tree [core] was projected from.
+  static genesis.TreeNode _withStability(
+    genesis.TreeNode core,
+    StabilityMetadata stability,
+  ) {
+    const genesis.DiagnosticsLevel level = genesis.DiagnosticsLevel.info;
+    return core.copyWith(
+      properties: <genesis.DiagnosticsProperty>[
+        ...core.properties,
+        genesis.DiagnosticsProperty.object(
+          name: 'stability',
+          level: level,
+          properties: <genesis.DiagnosticsProperty>[
+            genesis.DiagnosticsProperty.string(
+              name: 'value',
+              level: level,
+              value: stability.toJson().toString(),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -920,6 +945,15 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   }) {
     _waitForFrameForTesting = waitForFrame;
     _nowMsForTesting = nowMs;
+  }
+
+  /// Test-only: take the screenshot of an observation from [capture] in place
+  /// of the app's views. Pass null to restore the real capture.
+  @visibleForTesting
+  void debugSetScreenshotCaptureForTesting(
+    Future<String?> Function()? capture,
+  ) {
+    _screenshotCaptureForTesting = capture;
   }
 
   /// Test-only: returns true iff the named extension was registered with

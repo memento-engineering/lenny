@@ -4,6 +4,7 @@
 /// versioning posture documented on [LeonardExtension].
 library;
 
+export 'src/contract/observation_tree.dart';
 export 'src/contract/perception_anchor.dart';
 export 'src/contract/perception_extension.dart';
 export 'src/contract/perception_reader.dart';
