@@ -107,6 +107,11 @@ final class ObservationReply {
 /// elements and every [State] in it last from one read to the next, and a read
 /// builds only what changed and what watches [ObservationTime].
 ///
+/// Nothing is built between two reads. A change marks what it concerns, and the
+/// next read builds that once, however often it changed. So a failure that
+/// starts after one read and is over by the next is never built: it is neither
+/// shown nor logged, and every [State] in its namespace stays.
+///
 /// A failure is shown in its place and costs nothing else. Which place that is
 /// depends on how far the error reached:
 ///
@@ -162,6 +167,8 @@ final class ObservationTree {
     });
     // In its field before the mount: _report reads it during that call.
     _binding = TreeBinding(owner: LeonardBuildOwner(_report));
+    // Nobody reads a frame between two observations. Each pumps its own.
+    _binding.framesEnabled = false;
     _binding.attachRoot(
       StateNotifierProvider<ObservationClock, ObservationTime>.value(
         value: _clock,
