@@ -302,8 +302,9 @@ The repository's extensions are worked examples of the contract:
 Each of them builds `const Fragment()` while it has nothing to show.
 `leonard_dio` keeps its requests in a notifier that its component watches, and
 only a request in flight watches `ObservationTime`. The elapsed time it shows is
-worked out from the clock that stamped the start of the request. The others
-watch `ObservationTime`.
+worked out from the clock that stamped the start of the request.
+`leonard_riverpod` watches the notifier its observer writes, and the others watch
+`ObservationTime`.
 
 ## Anti-patterns
 
