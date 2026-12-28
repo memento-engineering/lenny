@@ -299,8 +299,9 @@ The repository's extensions are worked examples of the contract:
 - `leonard_tmux` and `leonard_native` watch external processes and cache their
   latest snapshots before build.
 
-Each of them watches `ObservationTime` and builds `const Fragment()` while it has
-nothing to show.
+Each of them builds `const Fragment()` while it has nothing to show, and watches
+`ObservationTime` for state that nothing announces. `leonard_router` watches it only
+while its observers do not cover what it shows.
 
 ## Anti-patterns
 

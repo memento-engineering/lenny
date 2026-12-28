@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The router builds its fragment when a route changes, and no longer at each
+  observation, where a `LeonardNavigatorObserver` is on the navigator behind
+  `navigatorKey`, no router delegate is set, and neither the current route nor
+  an observed one is page-based. There an arguments object that changes in
+  place is shown as it was at the last route change.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.
