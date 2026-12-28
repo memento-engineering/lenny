@@ -28,7 +28,8 @@ Future<void> main() async {
   ObservationTree? tree;
 
   try {
-    // initialize() starts the watcher and seeds the first live snapshot.
+    // initialize() starts the watcher and puts the first observation into the
+    // StateNotifier that the extension's component watches.
     await ext.initialize(ExtensionContext(namespace: 'tmux'));
     // A host mounts the perception once and reads it for each observation.
     final kept = tree = ObservationTree(
