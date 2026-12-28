@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The core shows each semantics node and each error as a keyed component of
+  its own. An observation builds only the ones that changed, and one that
+  joins or leaves is one change. The observation itself is the same. In the
+  reply of `ext.leonard.core.get_diagnostics_tree`, `semantics` and `errors`
+  are now nodes with a child for each record and no longer one property each,
+  so a screen reaches the byte limit of that reply with fewer records.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.
