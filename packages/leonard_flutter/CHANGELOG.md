@@ -10,6 +10,12 @@
   keeps its `State`. Before, the namespace was left out in both cases.
   Migration: where you took an absent namespace for a failure, read `error` in
   its fragment, and put a part that may fail in a component of its own.
+- The core shows each semantics node and each error as a keyed component of
+  its own. An observation builds only the ones that changed, and one that
+  joins or leaves is one change. The observation itself is the same. In the
+  reply of `ext.leonard.core.get_diagnostics_tree`, `semantics` and `errors`
+  are now nodes with a child for each record and no longer one property each,
+  so a screen reaches the byte limit of that reply with fewer records.
 - **Breaking:** the app speaks
   protocol version 3. A reply of `get_stable_observation` holds one `document`
   with every fragment under its namespace, the core's under `core`, and

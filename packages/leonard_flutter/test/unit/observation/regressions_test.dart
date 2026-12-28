@@ -382,7 +382,7 @@ void main() {
       // Core, the extension with the value, then the two registered after it.
       // The thrower has no component and so no node.
       expect(properties, hasLength(4));
-      expect(properties[0], contains('semantics'));
+      expect(properties[0], contains('route_layers'));
       expect(properties[1], <String>['at']);
       expect(properties[2], <String>['ok']);
       expect(properties[3], <String>['payload']);

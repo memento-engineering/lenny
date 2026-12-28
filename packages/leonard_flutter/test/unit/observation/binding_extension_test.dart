@@ -255,6 +255,12 @@ void main() {
     expect(document['throwing'], throwingFragment);
   }
 
+  void mount(Widget screen) {
+    binding.attachRootWidget(binding.wrapWithDefaultView(screen));
+    binding.handleBeginFrame(Duration.zero);
+    binding.handleDrawFrame();
+  }
+
   group('MergedShape', () {
     test('a reply holds one document and the stability', () async {
       if (!kDebugMode) return;
@@ -277,12 +283,6 @@ void main() {
     test('a core over 32768 bytes arrives whole with every semantics '
         'record', () async {
       if (!kDebugMode) return;
-      void mount(Widget screen) {
-        binding.attachRootWidget(binding.wrapWithDefaultView(screen));
-        binding.handleBeginFrame(Duration.zero);
-        binding.handleDrawFrame();
-      }
-
       final SemanticsHandle handle = binding.ensureSemantics();
       try {
         mount(const _RecordScreen());
@@ -478,12 +478,12 @@ void main() {
       expect(children, hasLength(4));
       expect(
         _propertyNames(children[0]),
-        containsAll(<String>[
-          'semantics',
-          'route_layers',
-          'errors',
-          'stability',
-        ]),
+        containsAll(<String>['route_layers', 'stability']),
+      );
+      // The semantics and the errors, in that order.
+      expect(
+        children[0].children.map((genesis.TreeNode n) => n.componentType),
+        <String>['Sequence', 'Sequence'],
       );
       expect(_propertyNames(children[0]), isNot(contains('routes')));
       expect(_propertyNames(children[1]), contains('extensionA'));
@@ -503,9 +503,68 @@ void main() {
         (out['diagnostics_tree']! as Map).cast<String, Object?>(),
       );
       final List<String> ids = _nodeIds(snap.root);
-      // The root, core and the three extensions that report.
-      expect(ids, hasLength(5));
+      // The root, the three extensions that report, each one node, and core
+      // with all it holds.
+      expect(ids, hasLength(4 + _nodeIds(snap.root.children.first).length));
       expect(ids.toSet(), hasLength(ids.length));
+    });
+
+    test('the core holds one node for each semantics record and each '
+        'error', () async {
+      if (!kDebugMode) return;
+      final SemanticsHandle handle = binding.ensureSemantics();
+      try {
+        mount(const _RecordScreen());
+        binding.debugAppendError('first', null);
+        binding.debugAppendError('second', null);
+        // Room for the whole screen.
+        binding.debugSetDiagnosticsBudgetForTesting(1 << 20);
+        final Map<String, Object?> live =
+            jsonDecode(
+                  await binding.invokeServiceExtension(
+                    'ext.leonard.core.get_semantics',
+                    const <String, String>{},
+                  ),
+                )
+                as Map<String, Object?>;
+        final Map<String, Object?> out =
+            jsonDecode(
+                  await binding.invokeServiceExtension(
+                    _diagExt,
+                    const <String, String>{},
+                  ),
+                )
+                as Map<String, Object?>;
+        expect(out['truncated'], isFalse);
+        final genesis.TreeNode core = genesis.TreeSnapshot.fromJson(
+          (out['diagnostics_tree']! as Map).cast<String, Object?>(),
+        ).root.children.first;
+
+        // What each node of the list at [index] shows as [name].
+        List<Object?> shown(int index, String name) => <Object?>[
+          for (final genesis.TreeNode node in core.children[index].children)
+            node.properties
+                .singleWhere((genesis.DiagnosticsProperty p) => p.name == name)
+                .toJson()['value'],
+        ];
+
+        final List<Object?> ids = <Object?>[
+          for (final Object? record in live['semantics']! as List<Object?>)
+            (record! as Map<String, Object?>)['id'],
+        ];
+        expect(ids.length, greaterThanOrEqualTo(_RecordScreen.count));
+        expect(shown(0, 'id'), ids);
+        final List<int> seqs = <int>[
+          for (final ErrorEntry entry in binding.debugErrorEntries()) entry.seq,
+        ];
+        expect(seqs.length, greaterThanOrEqualTo(2));
+        expect(shown(1, 'seq'), seqs);
+      } finally {
+        binding.debugSetDiagnosticsBudgetForTesting(kCoreBudgetBytes);
+        // Leave a small tree to the tests that follow.
+        mount(const SizedBox.shrink());
+        handle.dispose();
+      }
     });
 
     test('low budget truncates from the tail; root stays decodable', () async {
@@ -545,7 +604,7 @@ void main() {
           // Core-first survives truncation.
           expect(
             _propertyNames(snap.root.children.first),
-            containsAll(<String>['semantics', 'stability']),
+            containsAll(<String>['route_layers', 'stability']),
           );
         }
       } finally {

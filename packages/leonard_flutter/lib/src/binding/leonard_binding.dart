@@ -123,9 +123,7 @@ class LeonardBinding extends WidgetsFlutterBinding with FrameStabilityTracker {
   /// or the binding hands it to the tree.
   late final CorePerception _corePerception = CorePerception(
     _coreSemantics,
-    () => <Map<String, Object?>>[
-      for (final ErrorEntry e in _errors.entries) e.toJson(),
-    ],
+    () => _errors.entries,
   );
 
   /// Keeps every perception mounted, core's and each extension's, and reads
