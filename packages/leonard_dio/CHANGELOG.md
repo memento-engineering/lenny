@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An observation builds only what changed since the last one: a request that
+  started or ended, and the times of the requests in flight. The fragment is the
+  same.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.

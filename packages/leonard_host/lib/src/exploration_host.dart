@@ -11,8 +11,8 @@ import 'package:leonard_contract/leonard_contract.dart';
 /// both register the identical `ext.leonard.*` contract, but a plain
 /// Dart program has no widget tree, so the host omits the Flutter-only core
 /// fragment (semantics / routes / screenshot). Each registered
-/// `PerceptionExtension` contributes its `extensions.<namespace>` fragment,
-/// which is the whole observation for a non-Flutter target.
+/// `PerceptionExtension` contributes its `document.<namespace>` fragment,
+/// and the document is the whole observation for a non-Flutter target.
 ///
 /// The host builds each perception once, when its extensions have initialized,
 /// and keeps them mounted in one [ObservationTree] for the life of the
@@ -21,7 +21,7 @@ import 'package:leonard_contract/leonard_contract.dart';
 /// Registers, via `dart:developer`:
 ///   * `ext.leonard.core.handshake` — protocol version + tool manifest
 ///   * `ext.leonard.core.get_stable_observation` —
-///     `{type: Observation, value: {extensions: {ns: fragment}}}`
+///     `{type: Observation, value: {document: {ns: fragment}}}`
 ///   * `ext.leonard.{ns}.{tool}` — `dispatchToolToEnvelope` per tool
 ///
 /// The hosting program must run with the VM service enabled (e.g.
@@ -105,7 +105,8 @@ class ExplorationHost {
   }
 
   /// The `core.get_stable_observation` response body (JSON string),
-  /// `{type: Observation, value: {extensions: {<ns>: <fragment>}}}`.
+  /// `{type: Observation, value: {document: {<ns>: <fragment>}}}`. The host
+  /// waits for nothing before it reads, so it sends no `stability`.
   ///
   /// One [ObservationTree.read] of the kept tree. A tools-only extension (no
   /// [PerceptionExtension] mixin) contributes no fragment, and neither does one
@@ -116,7 +117,7 @@ class ExplorationHost {
     final ObservationTree tree = (await _prepare()).tree;
     return jsonEncode(<String, Object?>{
       'type': 'Observation',
-      'value': <String, Object?>{'extensions': tree.read()},
+      'value': <String, Object?>{'document': tree.read()},
     });
   }
 

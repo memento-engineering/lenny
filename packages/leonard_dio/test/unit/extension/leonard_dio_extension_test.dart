@@ -219,4 +219,24 @@ void main() {
     await p.dispose();
     expect(dio.interceptors.length, before - 1);
   });
+
+  test('a request in flight at dispose completes without an error', () async {
+    final (p, dio, adapter) = _make();
+    await _init(p);
+    final f = dio.get<dynamic>('https://api.example.com/x');
+    await _pumpUntil(() => adapter.pending.isNotEmpty);
+    expect((await p.busyState()).isBusy, isTrue);
+
+    await p.dispose();
+    adapter.pending.values.single.complete(ResponseBody.fromString('{}', 200));
+
+    expect((await f).statusCode, 200);
+    expect((await p.busyState()).isBusy, isFalse);
+    final frag = _harvest(p);
+    expect(frag['in_flight'], isEmpty);
+    final c =
+        (frag['recent_completed']! as List).single as Map<String, Object?>;
+    expect(c['path'], '/x');
+    expect(c['status'], 200);
+  });
 }

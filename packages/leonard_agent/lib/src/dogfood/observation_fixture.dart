@@ -60,9 +60,13 @@ class ObservationFixture {
   /// scarcity but must not crash.
   static ObservationFixture empty() =>
       ObservationFixture._('<empty>', <String, dynamic>{
-        'frame_id': 1,
-        'semantics': <String, dynamic>{'nodes': <dynamic>[]},
-        'extensions': <String, dynamic>{},
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            'semantics': <dynamic>[],
+            'route_layers': <dynamic>[],
+            'errors': <dynamic>[],
+          },
+        },
       });
 
   /// Test-only constructor: build a fixture from an in-memory body

@@ -2,7 +2,10 @@
 library;
 
 export 'src/errors.dart'
-    show BindingNotInitializedError, ObservationEnvelopeError;
+    show
+        BindingNotInitializedError,
+        ObservationEnvelopeError,
+        ProtocolVersionError;
 export 'src/loop_driver/default_loop_host.dart' show DefaultLoopHost;
 export 'src/loop_driver/loop_driver.dart' show LoopDriver;
 export 'src/loop_driver/loop_host.dart' show LoopHost;

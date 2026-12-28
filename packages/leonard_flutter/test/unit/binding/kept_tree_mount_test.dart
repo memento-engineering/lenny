@@ -148,9 +148,7 @@ void main() {
 
       openGate();
 
-      expect((await early)['extensions'], <String, Object?>{
-        'gated': gatedFragment,
-      });
+      expect((await early)['document'], containsPair('gated', gatedFragment));
       expect(gated.inits, 1);
     },
   );
@@ -161,14 +159,16 @@ void main() {
 
     final Map<String, Object?> obs = await observe();
 
-    expect(obs.keys, <String>[
-      'semantics',
-      'stand_in',
-      'stability',
-      'extensions',
-    ]);
-    expect(obs['stand_in'], isTrue);
-    expect(obs['extensions'], <String, Object?>{'gated': gatedFragment});
+    expect(obs.keys, <String>['document', 'stability']);
+    final Map<String, Object?> document =
+        obs['document']! as Map<String, Object?>;
+    // The core is first, though the stand-in was registered last.
+    expect(document.keys, <String>['core', 'gated']);
+    final Map<String, Object?> shown =
+        document['core']! as Map<String, Object?>;
+    expect(shown.keys, <String>['semantics', 'stand_in']);
+    expect(shown['stand_in'], isTrue);
+    expect(document['gated'], gatedFragment);
   });
 
   test('a stand-in core that shows no semantics fails the request', () async {
@@ -180,9 +180,10 @@ void main() {
 
     core.isEmpty = false;
     final Map<String, Object?> obs = await observe();
-    expect(obs['semantics'], isEmpty);
-    expect(obs['stand_in'], isTrue);
-    expect(obs['extensions'], <String, Object?>{'gated': gatedFragment});
+    expect(obs['document'], <String, Object?>{
+      'core': <String, Object?>{'semantics': <Object?>[], 'stand_in': true},
+      'gated': gatedFragment,
+    });
   });
 
   // Last: it takes the binding down.

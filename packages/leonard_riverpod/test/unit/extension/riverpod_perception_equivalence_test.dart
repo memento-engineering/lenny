@@ -6,26 +6,13 @@ import 'dart:io';
 import 'package:leonard_flutter/contract.dart';
 import 'package:leonard_flutter_test/leonard_flutter_test.dart';
 import 'package:leonard_riverpod/leonard_riverpod.dart';
-import 'package:leonard_riverpod/src/internals.dart' show StateChange;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genesis_tree/genesis_tree.dart' as genesis;
 
-/// Stamps each change with the turn the golden has. The observer itself always
-/// stamps turn 0.
-class _TurnTwoObserver extends LeonardProviderObserver {
-  @override
-  List<StateChange> recentChanges() => <StateChange>[
-    for (final StateChange change in super.recentChanges())
-      StateChange(providerId: change.providerId, atTurn: 2),
-  ];
-}
-
 /// Build an extension whose observer is installed on its container.
-({RiverpodLeonardExtension extension, ProviderContainer container}) _wired([
-  LeonardProviderObserver? given,
-]) {
-  final LeonardProviderObserver observer = given ?? LeonardProviderObserver();
+({RiverpodLeonardExtension extension, ProviderContainer container}) _wired() {
+  final LeonardProviderObserver observer = LeonardProviderObserver();
   final ProviderContainer container = ProviderContainer(
     observers: <ProviderObserver>[observer],
   );
@@ -122,7 +109,7 @@ void main() {
   test(
     'golden: perception fragment matches committed riverpod golden',
     () async {
-      final w = _wired(_TurnTwoObserver());
+      final w = _wired();
       addTearDown(w.container.dispose);
       await w.extension.initialize(ctx());
 
@@ -138,20 +125,22 @@ void main() {
         name: 'authStateProvider',
       );
 
-      // didAddProvider in declared order -> live map insertion order.
+      // didAddProvider in declared order -> the order the ids are shown in.
       expect(w.container.read(userListProvider), 0);
       expect(w.container.read(authStateProvider), 0);
-      // didUpdateProvider only on userListProvider -> a single change.
-      w.container.read(userListProvider.notifier).state = 1;
+      // Recorded by hand, because the observer stamps every change with turn 0.
+      // An update of the provider itself would record a second change.
+      w.extension.observer.tracker.record('userListProvider', atTurn: 2);
 
       final Map<String, Object?> perceptionFrag = _harvestFragment(w.extension);
 
       final Map<String, Object?> golden =
           (jsonDecode(_goldenFile().readAsStringSync())
               as Map<String, Object?>);
+      final Map<String, Object?> goldenDocument =
+          golden['document'] as Map<String, Object?>;
       final Map<String, Object?> goldenRiverpod =
-          (golden['extensions'] as Map<String, Object?>)['riverpod']
-              as Map<String, Object?>;
+          goldenDocument['riverpod'] as Map<String, Object?>;
 
       // Pin the extension fragment byte-for-byte against the committed golden:
       // key names AND declared order via canonical JSON encoding.
@@ -164,12 +153,13 @@ void main() {
       );
 
       // And via the equivalence gate against the full golden observation: reuse
-      // the golden's non-extension envelope, swap in the harvested fragment.
+      // the golden's core and stability, swap in the harvested fragment.
       final Map<String, Object?> harvestedObs = <String, Object?>{
-        'semantics': golden['semantics'],
-        'errors': golden['errors'],
+        'document': <String, Object?>{
+          'core': goldenDocument['core'],
+          'riverpod': perceptionFrag,
+        },
         'stability': golden['stability'],
-        'extensions': <String, Object?>{'riverpod': perceptionFrag},
       };
       assertObservationEquivalent(golden, harvestedObs);
     },

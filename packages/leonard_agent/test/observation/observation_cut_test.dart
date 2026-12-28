@@ -462,22 +462,49 @@ void main() {
     });
   });
 
-  group('cutObservation', () {
+  group('cutObservation of a document', () {
     /// A fragment that encodes to exactly [bytes] bytes.
     Map<String, dynamic> fragmentOf(int bytes) => <String, dynamic>{
       'v': 'x' * (bytes - '{"v":""}'.length),
     };
 
+    /// The reply for the screen that [flat] holds as one map: its `stability`
+    /// and screenshot stand beside the document, the rest is the core, and
+    /// [others] are the other fragments.
+    Map<String, dynamic> replyOf(
+      Map<String, Object?> flat, [
+      Map<String, Object?> others = const <String, Object?>{},
+    ]) {
+      const Set<String> beside = <String>{'stability', 'screenshot_png_b64'};
+      return <String, dynamic>{
+        'document': <String, dynamic>{
+          'core': <String, dynamic>{
+            for (final MapEntry<String, Object?> e in flat.entries)
+              if (!beside.contains(e.key)) e.key: e.value,
+          },
+          ...others,
+        },
+        for (final MapEntry<String, Object?> e in flat.entries)
+          if (beside.contains(e.key)) e.key: e.value,
+      };
+    }
+
+    Map<String, dynamic> documentOf(Map<String, dynamic> reply) =>
+        reply['document'] as Map<String, dynamic>;
+
+    Map<String, dynamic> coreOf(Map<String, dynamic> reply) =>
+        documentOf(reply)['core'] as Map<String, dynamic>;
+
     test('leaves its input unchanged', () {
-      final Map<String, dynamic> value = <String, dynamic>{
-        ..._coreFragment(
+      final Map<String, dynamic> value = replyOf(
+        _coreFragment(
           _records(1000, 'x' * 10),
           routeLayers: <Object?>[
             <String, Object?>{'node': 999, 'name': 'Home'},
           ],
         ),
-        'extensions': <String, dynamic>{'big': fragmentOf(4000)},
-      };
+        <String, Object?>{'big': fragmentOf(4000)},
+      );
       final String before = jsonEncode(value);
 
       final Map<String, dynamic> cut = cutObservation(
@@ -485,12 +512,10 @@ void main() {
         namespaces: <String>['core', 'big'],
       );
 
-      expect(cut['_truncated'], isTrue);
-      expect(cut['budgetBytes'], kCoreBudgetBytes);
-      expect(cut['droppedNodes'], greaterThan(0));
-      final Map<String, dynamic> extensions =
-          cut['extensions'] as Map<String, dynamic>;
-      expect(extensions['big'], <String, dynamic>{
+      expect(coreOf(cut)['_truncated'], isTrue);
+      expect(coreOf(cut)['budgetBytes'], kCoreBudgetBytes);
+      expect(coreOf(cut)['droppedNodes'], greaterThan(0));
+      expect(documentOf(cut)['big'], <String, dynamic>{
         '_truncated': true,
         'originalBytes': 4000,
         'budgetBytes': 1024,
@@ -498,22 +523,43 @@ void main() {
       expect(jsonEncode(value), before);
     });
 
-    test('an unlisted extension gets the 1,024-byte default', () {
+    test('keeps the order of the members', () {
       final Map<String, dynamic> value = <String, dynamic>{
-        ..._coreFragment(<Object?>[]),
-        'extensions': <String, dynamic>{
-          'a': fragmentOf(900),
-          'unlisted': fragmentOf(900),
-          'unlisted_big': fragmentOf(1100),
+        'document': <String, dynamic>{
+          'b': fragmentOf(4000),
+          'core': <String, dynamic>{'semantics': _records(1000, 'x' * 10)},
+          'a': fragmentOf(10),
         },
+        'stability': <String, dynamic>{'policy': 'action-relative'},
+        'screenshot_png_b64': 'AAAA',
       };
+
+      final Map<String, dynamic> cut = cutObservation(
+        value,
+        namespaces: <String>['core', 'a', 'b'],
+      );
+
+      expect(cut.keys, <String>['document', 'stability', 'screenshot_png_b64']);
+      expect(documentOf(cut).keys, <String>['b', 'core', 'a']);
+      expect(cut['stability'], value['stability']);
+      expect(cut['screenshot_png_b64'], 'AAAA');
+    });
+
+    test('an unlisted extension gets the 1,024-byte default', () {
+      final Map<String, dynamic> value =
+          replyOf(_coreFragment(<Object?>[]), <String, Object?>{
+            'a': fragmentOf(900),
+            'unlisted': fragmentOf(900),
+            'unlisted_big': fragmentOf(1100),
+          });
 
       final Map<String, dynamic> cut = cutObservation(
         value,
         namespaces: <String>['core', 'a', 'b', 'c'],
       );
 
-      expect(cut['extensions'], <String, dynamic>{
+      expect(documentOf(cut), <String, dynamic>{
+        'core': coreOf(value),
         'a': <String, dynamic>{
           '_truncated': true,
           'originalBytes': 900,
@@ -528,9 +574,9 @@ void main() {
       });
     });
 
-    test('a reply with no semantics list is returned as it is', () {
+    test('a document with no core is returned as it is', () {
       final Map<String, dynamic> value = <String, dynamic>{
-        'extensions': <String, dynamic>{'tmux': fragmentOf(100000)},
+        'document': <String, dynamic>{'tmux': fragmentOf(100000)},
       };
 
       expect(
@@ -539,19 +585,42 @@ void main() {
       );
     });
 
+    test('a core with no semantics list is returned as it is', () {
+      for (final Object? core in <Object?>[
+        null,
+        'none',
+        <String, dynamic>{'v': 'x' * 100},
+        <String, dynamic>{'semantics': 'none'},
+      ]) {
+        final Map<String, dynamic> value = <String, dynamic>{
+          'document': <String, dynamic>{'core': core, 'a': fragmentOf(4000)},
+        };
+        expect(
+          cutObservation(
+            value,
+            namespaces: <String>['core', 'a'],
+            coreBudgetBytes: 1,
+          ),
+          same(value),
+          reason: 'core: $core',
+        );
+      }
+    });
+
     test('a fragment that is no map is passed on beside one that is cut', () {
       final String text = 'x' * 4000;
-      final Map<String, dynamic> value = <String, dynamic>{
-        ..._coreFragment(<Object?>[]),
-        'extensions': <String, dynamic>{'text': text, 'big': fragmentOf(4000)},
-      };
+      final Map<String, dynamic> value = replyOf(
+        _coreFragment(<Object?>[]),
+        <String, Object?>{'text': text, 'big': fragmentOf(4000)},
+      );
 
       final Map<String, dynamic> cut = cutObservation(
         value,
         namespaces: <String>['text', 'big'],
       );
 
-      expect(cut['extensions'], <String, dynamic>{
+      expect(documentOf(cut), <String, dynamic>{
+        'core': coreOf(value),
         'text': text,
         'big': <String, dynamic>{
           '_truncated': true,
@@ -561,35 +630,89 @@ void main() {
       });
     });
 
-    test('an extensions member that is no map is passed on', () {
+    test('a document that is no map is returned as it is', () {
       final Map<String, dynamic> value = <String, dynamic>{
-        ..._coreFragment(_records(1000, 'x' * 10)),
-        'extensions': <Object?>['not', 'a', 'map'],
+        'document': <Object?>['not', 'a', 'map'],
+        'stability': <String, dynamic>{'policy': 'x' * 100000},
       };
 
-      final Map<String, dynamic> cut = cutObservation(
-        value,
-        namespaces: <String>['core'],
-      );
-
-      expect(cut['_truncated'], isTrue);
-      expect(cut['extensions'], <Object?>['not', 'a', 'map']);
+      expect(cutObservation(value, namespaces: <String>['core']), same(value));
     });
 
     test('a route_layers member that is no list does not fail the cut', () {
-      final Map<String, dynamic> value = <String, dynamic>{
+      final Map<String, dynamic> value = replyOf(<String, Object?>{
         ..._coreFragment(_records(1000, 'x' * 10)),
         'route_layers': 'not a list',
-      };
+      });
 
       final Map<String, dynamic> cut = cutObservation(
         value,
         namespaces: <String>['core'],
       );
 
-      expect(cut['_truncated'], isTrue);
-      expect(cut['droppedNodes'], greaterThan(0));
-      expect(cut['route_layers'], 'not a list');
+      expect(coreOf(cut)['_truncated'], isTrue);
+      expect(coreOf(cut)['droppedNodes'], greaterThan(0));
+      expect(coreOf(cut)['route_layers'], 'not a list');
+    });
+
+    test('a document over the core budget keeps the nodes the flat reply '
+        'kept', () {
+      final Map<String, Object?> flat = <String, Object?>{
+        ..._coreFragment(
+          _records(600, _multiByteLabel),
+          routeLayers: <Object?>[
+            <String, Object?>{'node': 0, 'name': 'Home'},
+            <String, Object?>{'node': 599, 'name': 'Alert'},
+          ],
+        ),
+        'screenshot_png_b64': 'A' * 8000,
+      };
+      final BudgetedJson atDefault = _referenceCut(flat, kCoreBudgetBytes);
+      expect(atDefault.truncated, isTrue);
+
+      for (final int? budget in <int?>[
+        null,
+        atDefault.bytes,
+        atDefault.bytes - 1,
+      ]) {
+        final Map<String, Object?> expected = _decode(
+          _referenceCut(flat, budget ?? kCoreBudgetBytes),
+        );
+
+        final Map<String, dynamic> cut = cutObservation(
+          replyOf(flat),
+          namespaces: <String>['core'],
+          coreBudgetBytes: budget,
+        );
+
+        final Map<String, dynamic> core = coreOf(cut);
+        final String reason = 'at budget $budget';
+        expect(core['semantics'], expected['semantics'], reason: reason);
+        expect(core['droppedNodes'], expected['droppedNodes'], reason: reason);
+        expect(
+          core['originalBytes'],
+          expected['originalBytes'],
+          reason: reason,
+        );
+        // Nothing else differs either: only where the members stand.
+        expect(cut, replyOf(expected), reason: reason);
+      }
+
+      // The screenshot is what the budget is short of: without it the same
+      // screen keeps more nodes.
+      int kept(Map<String, Object?> screen) =>
+          (coreOf(
+                    cutObservation(
+                      replyOf(screen),
+                      namespaces: <String>['core'],
+                    ),
+                  )['semantics']
+                  as List<Object?>)
+              .length;
+      expect(
+        kept(<String, Object?>{...flat}..remove('screenshot_png_b64')),
+        greaterThan(kept(flat)),
+      );
     });
   });
 }

@@ -104,25 +104,27 @@ class VmServiceClient {
     return fromOwnedVmService(vm);
   }
 
-  /// Exchange the `ext.leonard.core.handshake` contract
+  /// Exchange the `ext.leonard.core.handshake` protocol
   /// version and active extension manifest.
   ///
   /// Throws [BindingNotInitializedError] when the extension is absent
-  /// (RPC error code `-32601`, "method not found").
+  /// (RPC error code `-32601`, "method not found"), and
+  /// [ProtocolVersionError] when the host's `protocolVersion` is absent or is
+  /// not [kLeonardProtocolVersion].
   Future<HandshakeResult> handshake() async {
     final Map<String, dynamic> json = await _safeCall(
       '$kLeonardExtensionPrefix.core.handshake',
       const <String, dynamic>{},
     );
-    final Object? rawVersion =
-        json['protocolVersion'] ?? json['contractVersion'];
-    final Object? rawExtensions = json['extensions'];
-    final Object? rawCapabilities = json['capabilities'];
-    if (rawVersion is! String) {
-      throw StateError(
-        'Handshake response missing or malformed protocolVersion: $rawVersion',
+    final Object? rawVersion = json['protocolVersion'];
+    if (rawVersion != kLeonardProtocolVersion) {
+      throw ProtocolVersionError(
+        agentVersion: kLeonardProtocolVersion,
+        hostVersion: rawVersion?.toString(),
       );
     }
+    final Object? rawExtensions = json['extensions'];
+    final Object? rawCapabilities = json['capabilities'];
     final List<ExtensionManifestEntry> extensions = <ExtensionManifestEntry>[];
     if (rawExtensions is List) {
       for (final Object? entry in rawExtensions) {
@@ -186,7 +188,7 @@ class VmServiceClient {
       }
     }
     return HandshakeResult(
-      contractVersion: rawVersion,
+      contractVersion: kLeonardProtocolVersion,
       extensions: extensions,
       capabilities: capabilities,
     );
