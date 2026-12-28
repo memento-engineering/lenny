@@ -333,8 +333,12 @@ The repository's extensions are worked examples of the contract:
 - `leonard_tmux` and `leonard_native` watch external processes and cache their
   latest snapshots before build.
 
+Each of them builds `const Fragment()` while it has nothing to show.
+`leonard_dio` keeps its requests in a notifier that its component watches, and
+only a request in flight watches `ObservationTime`. The elapsed time it shows is
+worked out from the clock that stamped the start of the request.
 `leonard_riverpod` watches the notifier its observer writes, and the others watch
-`ObservationTime`. Each builds `const Fragment()` while it has nothing to show.
+`ObservationTime`.
 
 ## Anti-patterns
 
