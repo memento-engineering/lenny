@@ -17,7 +17,7 @@ This is the native analogue of `leonard_tmux`:
 
 `NativeExtension` exposes four tools — `native.tap`, `native.enter_text`,
 `native.press`, `native.swipe` — and projects the a11y tree into the
-`extensions.native` observation fragment. The fragment uses the same canonical
+`document.native` fragment of the reply. The fragment uses the same canonical
 per-node record schema as the Flutter semantics fragment
 (`{id, role, rect, label?, value?, state?, actions?, scroll?}`).
 

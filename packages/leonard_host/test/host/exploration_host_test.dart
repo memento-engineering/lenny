@@ -83,12 +83,30 @@ void main() {
         expect(env['type'], 'Observation');
         final value = (env['value'] as Map).cast<String, dynamic>();
         // The real consumer (leonard_agent) accepts the bundle.
-        final Observation obs = Observation.fromJson(value);
+        final Observation obs = Observation.fromWire(value);
         expect(obs.extensions.keys, contains('demo'));
         // The projected field survives serialization.
-        expect(jsonEncode(value['extensions']), contains('count'));
+        expect(jsonEncode(value['document']), contains('count'));
       },
     );
+
+    test('a reply holds one document and nothing else', () async {
+      final perceiving = ExplorationHost(
+        extensions: <LeonardExtension>[_DemoExtension()],
+      );
+      expect(await _reply(perceiving), <String, Object?>{
+        'document': <String, Object?>{
+          'demo': <String, Object?>{'count': 0},
+        },
+      });
+
+      final toolsOnly = ExplorationHost(
+        extensions: <LeonardExtension>[_ToolsOnlyExtension()],
+      );
+      expect(await _reply(toolsOnly), <String, Object?>{
+        'document': <String, Object?>{},
+      });
+    });
 
     test(
       'invoke dispatches to the tool and returns the {ok,value} envelope',
@@ -115,9 +133,7 @@ void main() {
         final host = ExplorationHost(
           extensions: <LeonardExtension>[_ToolsOnlyExtension()],
         );
-        final value =
-            (jsonDecode(await host.observationJson()) as Map)['value'] as Map;
-        expect(value['extensions'], isEmpty);
+        expect(await _document(host), isEmpty);
         final hs =
             jsonDecode(await host.handshakeJson()) as Map<String, dynamic>;
         expect(((hs['extensions'] as List).single as Map)['tools'], <String>[
@@ -133,11 +149,9 @@ void main() {
           _DemoExtension(),
         ],
       );
-      final value =
-          (jsonDecode(await host.observationJson()) as Map)['value'] as Map;
-      final extensions = value['extensions'] as Map;
-      expect(extensions['demo'], <String, Object?>{'count': 0});
-      expect(extensions.containsKey('undecodable'), isFalse);
+      expect(await _document(host), <String, Object?>{
+        'demo': <String, Object?>{'count': 0},
+      });
     });
 
     test('a NaN in one fragment costs only its own extension', () async {
@@ -150,7 +164,7 @@ void main() {
         logger: log.add,
       );
 
-      expect(await _extensions(host), <String, Object?>{
+      expect(await _document(host), <String, Object?>{
         'demo': <String, Object?>{'count': 0},
       });
       expect(log.single, startsWith('perception of undecodable failed: '));
@@ -161,7 +175,7 @@ void main() {
       final host = ExplorationHost(extensions: <LeonardExtension>[demo]);
 
       for (int i = 0; i < 10; i++) {
-        expect((await _extensions(host)).keys, <String>['demo']);
+        expect((await _document(host)).keys, <String>['demo']);
       }
 
       expect(demo.buildPerceptionCalls, 1);
@@ -172,11 +186,11 @@ void main() {
       final host = ExplorationHost(
         extensions: <LeonardExtension>[_DemoExtension()],
       );
-      expect((await _extensions(host))['demo'], <String, Object?>{'count': 0});
+      expect((await _document(host))['demo'], <String, Object?>{'count': 0});
 
       await host.invokeToolJson('demo.bump', <String, String>{'by': '3'});
 
-      expect((await _extensions(host))['demo'], <String, Object?>{'count': 3});
+      expect((await _document(host))['demo'], <String, Object?>{'count': 3});
     });
 
     test('two first calls at once mount one tree', () async {
@@ -203,12 +217,14 @@ void main() {
   });
 }
 
-/// The `extensions` of one observation of [host].
-Future<Map<String, Object?>> _extensions(ExplorationHost host) async {
-  final value =
-      (jsonDecode(await host.observationJson()) as Map)['value'] as Map;
-  return (value['extensions'] as Map).cast<String, Object?>();
-}
+/// The `value` of one reply of [host].
+Future<Map<String, Object?>> _reply(ExplorationHost host) async =>
+    ((jsonDecode(await host.observationJson()) as Map)['value'] as Map)
+        .cast<String, Object?>();
+
+/// The `document` of one reply of [host].
+Future<Map<String, Object?>> _document(ExplorationHost host) async =>
+    ((await _reply(host))['document'] as Map).cast<String, Object?>();
 
 /// A perception+tools extension: `bump` mutates a counter that the
 /// observation fragment projects.

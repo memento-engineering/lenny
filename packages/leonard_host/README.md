@@ -28,6 +28,6 @@ is a runnable pure-Dart extension using the canonical synchronous
 dart run example/canonical_perception_extension.dart
 ```
 
-Its observation remains nested under `extensions.example`.
+Its fragment stands in the reply at `document.example`.
 
 Pre-1.0 and experimental; APIs may change before 1.0.
