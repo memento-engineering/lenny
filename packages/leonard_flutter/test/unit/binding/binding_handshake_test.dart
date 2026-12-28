@@ -57,13 +57,21 @@ void main() {
     );
   });
 
+  test('the handshake states protocol version 3', () async {
+    final String raw = await binding.invokeServiceExtension(
+      'ext.leonard.core.handshake',
+      const <String, String>{},
+    );
+    expect((jsonDecode(raw) as Map)['protocolVersion'], '3');
+  });
+
   test('core.handshake payload carries the extensions manifest', () async {
     final String raw = await binding.invokeServiceExtension(
       'ext.leonard.core.handshake',
       const <String, String>{},
     );
     final Map<String, dynamic> json = jsonDecode(raw) as Map<String, dynamic>;
-    expect(json['protocolVersion'], '2');
+    expect(json['protocolVersion'], '3');
     expect(json['bindingType'], 'LeonardBinding');
     expect(json['flutterMode'], 'debug');
     expect(json['extensionCount'], 1);

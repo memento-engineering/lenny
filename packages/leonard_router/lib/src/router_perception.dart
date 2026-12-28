@@ -9,13 +9,12 @@ import 'router_extension.dart';
 
 /// Perception-native build for the router fragment.
 ///
-/// Mirrors dio's `DioPerception`: a [genesis.StatelessComponent] whose [build]
-/// emits a `Node('router', …)`. Unlike dio (which reads a plain interceptor
-/// model), the router's state lives in Flutter's Navigator/RouterDelegate, so
-/// each build reads a synchronous [RouteSnapshot] through a
-/// [PerceptionAnchor]. It stays mounted. Its fragment is built when a route
-/// changed while [readsAtEachObservation] gives false, and once for each
-/// observation otherwise. It shows nothing while there is no snapshot.
+/// A [genesis.StatelessComponent] whose [build] emits a `Node('router', …)`.
+/// The router's state lives in Flutter's Navigator/RouterDelegate, so each
+/// build reads a synchronous [RouteSnapshot] through a [PerceptionAnchor]. It
+/// stays mounted. Its fragment is built when a route changed while
+/// [readsAtEachObservation] gives false, and once for each observation
+/// otherwise. It shows nothing while there is no snapshot.
 ///
 /// The route stack is the installed [LeonardNavigatorObserver]'s, top last:
 /// `stack` holds the first observer's route names, and `navigators` lists every

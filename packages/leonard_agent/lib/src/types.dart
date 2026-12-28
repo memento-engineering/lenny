@@ -12,7 +12,8 @@ class HandshakeResult {
     this.capabilities = const <String>[],
   });
 
-  /// Contract version reported by the binding.
+  /// The protocol version of the handshake. It is always the agent's own,
+  /// because a host of another version is refused.
   final String contractVersion;
 
   /// Active extensions reported by the binding, with bare tool names and any

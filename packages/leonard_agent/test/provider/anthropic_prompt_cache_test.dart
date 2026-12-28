@@ -160,17 +160,20 @@ class _CapturingClient extends http.BaseClient {
   void close() => closed = true;
 }
 
-Observation _observation(int id) => Observation.fromJson(<String, dynamic>{
-  'semantics': <Map<String, dynamic>>[
-    {
-      'id': id,
-      'role': 'button',
-      'label': 'node $id',
-      'actions': <String>['tap'],
-      'rect': <int>[0, 0, 100, 40],
+Observation _observation(int id) => Observation.fromWire(<String, dynamic>{
+  'document': <String, dynamic>{
+    'core': <String, dynamic>{
+      'semantics': <Map<String, dynamic>>[
+        {
+          'id': id,
+          'role': 'button',
+          'label': 'node $id',
+          'actions': <String>['tap'],
+          'rect': <int>[0, 0, 100, 40],
+        },
+      ],
     },
-  ],
-  'routes': <String>['home'],
+  },
 });
 
 const _tapTool = ToolDescriptor(

@@ -29,7 +29,7 @@ class _FakeVmService extends VmService {
     expect(method, equals('ext.leonard.core.handshake'));
     final r = Response();
     r.json = <String, dynamic>{
-      'contractVersion': '1.0.0',
+      'protocolVersion': '3',
       'extensions': <Map<String, dynamic>>[
         <String, dynamic>{
           'namespace': 'router',

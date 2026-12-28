@@ -3,6 +3,8 @@
 library;
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 
 import '../support/multi_host_fakes.dart';
@@ -50,8 +52,8 @@ void main() {
       // `screenshot` appears exactly once.
       expect(merged.capabilities, equals(<String>['screenshot']));
 
-      // Contract version = primary (first) channel's.
-      expect(merged.contractVersion, equals('2'));
+      // Both hosts speak the agent's protocol version.
+      expect(merged.contractVersion, kLeonardProtocolVersion);
 
       // buildExtensionTools emits router.* AND native.* descriptors; core.*
       // reaches the host as coreTools, never as an extension.

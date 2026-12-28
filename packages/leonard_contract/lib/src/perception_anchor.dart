@@ -3,8 +3,8 @@ library;
 /// A synchronous snapshot bridge between imperative host state (Navigator,
 /// RouterDelegate, …) and a perception build.
 ///
-/// dio's `DioPerception` can read a plain Dart model (the interceptor) directly,
-/// so it needs no anchor. The router's fragment is computed from Flutter's
+/// An extension whose state is a plain Dart model, such as the requests dio
+/// tracks, needs no anchor. The router's fragment is computed from Flutter's
 /// Navigator/RouterDelegate — imperative widget-tree state, not a plain model.
 /// A [PerceptionAnchor] is the tiny adapter that captures a synchronous
 /// SNAPSHOT of that state at observation time and feeds it into the perception

@@ -58,7 +58,7 @@ class CounterPerception extends StatelessComponent {
 `PerceptionExtension` has one member, `buildPerception()`, and it is synchronous
 by contract. The host calls it once, after `initialize()`, and keeps the
 returned `Component` mounted. At each observation it sends what the component's
-root `Node` holds beneath `extensions.<namespace>`. Three rules follow:
+root `Node` holds beneath `document.<namespace>`. Three rules follow:
 
 1. The component is built once and stays mounted. Read state in the component's
    `build`, not in `buildPerception()`, and hand the component the object that
@@ -242,6 +242,40 @@ void main() {
 }
 ```
 
+A Flutter host then answers with one document that holds the core's fragment and
+the extension's, each under its namespace:
+
+```json
+{
+  "document": {
+    "core": {
+      "semantics": [
+        {"id": 1, "role": "button", "rect": [0, 0, 120, 48], "label": "Add"}
+      ],
+      "route_layers": [],
+      "errors": []
+    },
+    "counter": {"count": 0}
+  },
+  "stability": {
+    "policy": "action-relative",
+    "terminated_by": "idle",
+    "duration_ms": 48,
+    "settled": true,
+    "framework_busy": {
+      "transient_callbacks": 0,
+      "persistent_callbacks": 1,
+      "microtasks": 0,
+      "last_frame_commit_us": 1203000,
+      "recent_skipped_frames": 0
+    },
+    "extensions_busy": []
+  }
+}
+```
+
+A pure-Dart host sends `document` alone, with no `core` in it.
+
 Runnable examples exercise both hosts:
 
 - [`packages/leonard_host/example/canonical_perception_extension.dart`](../packages/leonard_host/example/canonical_perception_extension.dart)
@@ -299,10 +333,13 @@ The repository's extensions are worked examples of the contract:
 - `leonard_tmux` and `leonard_native` watch external processes and cache their
   latest snapshots before build.
 
+Each of them builds `const Fragment()` while it has nothing to show.
+`leonard_dio` keeps its requests in a notifier that its component watches, and
+only a request in flight watches `ObservationTime`. The elapsed time it shows is
+worked out from the clock that stamped the start of the request.
 `leonard_riverpod` watches the notifier its observer writes, and the others watch
 `ObservationTime` for state that nothing announces. `leonard_router` watches it only
-while its observers do not cover what it shows. Each builds `const Fragment()` while
-it has nothing to show.
+while its observers do not cover what it shows.
 
 ## Anti-patterns
 

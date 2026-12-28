@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:leonard_flutter/contract.dart';
-import 'package:genesis_tree/genesis_tree.dart' show Component;
+import 'package:genesis_tree/genesis_tree.dart'
+    show Component, StateNotifierProvider;
 
-import 'dio_perception.dart';
+import 'dio_tracker.dart';
 import 'dio_tracking_interceptor.dart';
+import 'dio_view.dart';
 
 /// Reference extension for `package:dio` (PRD §7.4, §18).
 ///
@@ -66,7 +68,11 @@ class LeonardDioExtension extends LeonardExtension with PerceptionExtension {
   }
 
   @override
-  Component buildPerception() => DioPerception(_interceptor, _clock);
+  Component buildPerception() =>
+      StateNotifierProvider<DioTracker, DioState>.value(
+        value: _interceptor.tracker,
+        child: const DioView(),
+      );
 }
 
 class _CancelInFlightTool extends LeonardTool {

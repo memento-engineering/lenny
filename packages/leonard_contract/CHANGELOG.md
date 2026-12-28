@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking:** `kLeonardProtocolVersion` is `'3'`. A host of
+  protocol version 3 files every fragment under its namespace in one
+  `document`, the core's among them, as in
+  `{"document": {"core": {…}, "router": {…}}, "stability": {…}}`.
+  Migration: upgrade the app and the agent together.
 - **Breaking:** an extension builds its perception once, and the host keeps it
   mounted. `buildPerception()` is called one time, and `prepareForObservation()`
   and `isPerceptionIdle()` are gone from `PerceptionExtension`.

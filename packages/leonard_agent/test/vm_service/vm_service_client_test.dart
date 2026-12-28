@@ -1,4 +1,6 @@
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -56,7 +58,7 @@ void main() {
         };
         final fake = _FakeVmService(
           (method, iso, args) async => _resp(<String, dynamic>{
-            'protocolVersion': '2',
+            'protocolVersion': kLeonardProtocolVersion,
             'bindingType': 'LeonardBinding',
             'flutterMode': 'debug',
             'extensionCount': 1,
@@ -92,7 +94,7 @@ void main() {
 
         expect(fake.lastMethod, equals('ext.leonard.core.handshake'));
         expect(fake.lastIsolateId, equals('iso-1'));
-        expect(result.contractVersion, equals('2'));
+        expect(result.contractVersion, kLeonardProtocolVersion);
         expect(result.extensions, hasLength(1));
         expect(result.extensions.first.namespace, equals('core'));
         expect(result.extensions.first.tools, equals(<String>['tap']));
@@ -109,7 +111,7 @@ void main() {
     test('legacy names-only manifest leaves descriptors empty', () async {
       final fake = _FakeVmService(
         (method, iso, args) async => _resp(<String, dynamic>{
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[
             <String, dynamic>{
               'namespace': 'core',
@@ -130,7 +132,7 @@ void main() {
         'the field', () async {
       final fake = _FakeVmService(
         (method, iso, args) async => _resp(<String, dynamic>{
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[],
         }),
       );
@@ -144,7 +146,7 @@ void main() {
     test('non-string capability entries are dropped', () async {
       final fake = _FakeVmService(
         (method, iso, args) async => _resp(<String, dynamic>{
-          'protocolVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[],
           'capabilities': <dynamic>['screenshot', 42, null],
         }),
@@ -178,6 +180,71 @@ void main() {
       final client = VmServiceClient.forTest(fake, 'iso-1');
 
       await expectLater(client.handshake(), throwsA(isA<RPCError>()));
+    });
+  });
+
+  group('protocol version', () {
+    Future<void> start(Map<String, dynamic> handshake) =>
+        LeonardSession.forTest(
+          VmServiceClient.forTest(
+            _FakeVmService((method, iso, args) async => _resp(handshake)),
+            'iso-1',
+          ),
+        ).start('goal', const LeonardConfig());
+
+    test('a session refuses a host of protocol version 2', () async {
+      await expectLater(
+        start(<String, dynamic>{
+          'protocolVersion': '2',
+          'extensions': <Map<String, dynamic>>[],
+        }),
+        throwsA(
+          isA<ProtocolVersionError>()
+              .having((e) => e.hostVersion, 'hostVersion', '2')
+              .having((e) => e.agentVersion, 'agentVersion', '3')
+              .having((e) => e.host, 'host', isNull)
+              .having(
+                (e) => '$e',
+                'text',
+                allOf(contains('version 2'), contains('version 3')),
+              ),
+        ),
+      );
+    });
+
+    test('a session refuses a host that states no protocol version', () async {
+      await expectLater(
+        start(<String, dynamic>{
+          // The member an older host used for its version. It is not read.
+          'contractVersion': '3',
+          'extensions': <Map<String, dynamic>>[],
+        }),
+        throwsA(
+          isA<ProtocolVersionError>()
+              .having((e) => e.hostVersion, 'hostVersion', isNull)
+              .having(
+                (e) => '$e',
+                'text',
+                allOf(
+                  contains('states no Leonard protocol version'),
+                  contains('version 3'),
+                ),
+              ),
+        ),
+      );
+    });
+
+    test('a version that is no String is another version', () async {
+      await expectLater(
+        start(<String, dynamic>{'protocolVersion': 3}),
+        throwsA(
+          isA<ProtocolVersionError>().having(
+            (e) => e.hostVersion,
+            'hostVersion',
+            '3',
+          ),
+        ),
+      );
     });
   });
 

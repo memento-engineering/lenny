@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking:** `assertObservationEquivalent` compares two replies of
+  protocol version 3, which file every fragment under its namespace in one
+  `document`, and fails on a reply with no `document` or with no `core` in it.
+  Migration: record a stored reply again, or move its `semantics` and `errors`
+  to `document.core` and each member of `extensions` to `document`.
 - **Breaking:** `assertObservationEquivalent` no longer compares `routes`,
   which `leonard_flutter` no longer reports.
 

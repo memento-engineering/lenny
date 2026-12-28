@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:leonard_agent/leonard_agent.dart';
+import 'package:leonard_contract/leonard_contract.dart'
+    show kLeonardProtocolVersion;
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -48,13 +50,13 @@ VmServiceClient _clientWith(
 }
 
 VmServiceClient _handshakeOnlyClient({
-  String contractVersion = '1.0.0',
+  String contractVersion = kLeonardProtocolVersion,
   List<Map<String, dynamic>> extensions = const <Map<String, dynamic>>[],
 }) {
   return _clientWith((method, iso, args) async {
     if (method == 'ext.leonard.core.handshake') {
       return _resp(<String, dynamic>{
-        'contractVersion': contractVersion,
+        'protocolVersion': contractVersion,
         'extensions': extensions,
       });
     }
@@ -62,21 +64,24 @@ VmServiceClient _handshakeOnlyClient({
   });
 }
 
-/// A whole reply whose core encodes to between 100,000 and 131,072 bytes.
+/// A whole reply whose value encodes to between 100,000 and 131,072 bytes.
 Map<String, dynamic> _largeReply() {
-  final Map<String, dynamic> core = <String, dynamic>{
-    'semantics': <Map<String, dynamic>>[
-      for (int i = 0; i < 700; i++)
-        <String, dynamic>{
-          'id': i,
-          'role': 'text',
-          'label': 'record $i ${'x' * 90}',
-          'rect': <int>[0, i, 100, i + 1],
-        },
-    ],
-    'routes': <String>[],
-    'route_layers': <Object>[],
-    'errors': <Object>[],
+  final Map<String, dynamic> value = <String, dynamic>{
+    'document': <String, dynamic>{
+      'core': <String, dynamic>{
+        'semantics': <Map<String, dynamic>>[
+          for (int i = 0; i < 700; i++)
+            <String, dynamic>{
+              'id': i,
+              'role': 'text',
+              'label': 'record $i ${'x' * 90}',
+              'rect': <int>[0, i, 100, i + 1],
+            },
+        ],
+        'route_layers': <Object>[],
+        'errors': <Object>[],
+      },
+    },
     'stability': <String, dynamic>{
       'policy': 'action_relative',
       'terminated_by': 'idle',
@@ -86,13 +91,10 @@ Map<String, dynamic> _largeReply() {
     },
   };
   expect(
-    utf8.encode(jsonEncode(core)).length,
+    utf8.encode(jsonEncode(value)).length,
     inInclusiveRange(100000, 131072),
   );
-  return <String, dynamic>{
-    'type': 'Observation',
-    'value': <String, dynamic>{...core, 'extensions': <String, dynamic>{}},
-  };
+  return <String, dynamic>{'type': 'Observation', 'value': value};
 }
 
 /// A client that answers each observation with [_largeReply] and records the
@@ -102,7 +104,7 @@ VmServiceClient _largeReplyClient([
 ]) => _clientWith((method, iso, args) async {
   if (method == 'ext.leonard.core.handshake') {
     return _resp(<String, dynamic>{
-      'contractVersion': '2',
+      'protocolVersion': kLeonardProtocolVersion,
       'extensions': <Map<String, dynamic>>[],
     });
   }
@@ -127,7 +129,7 @@ void main() {
 
       await session.start('login', const LeonardConfig());
 
-      expect(session.handshake.contractVersion, equals('1.0.0'));
+      expect(session.handshake.contractVersion, kLeonardProtocolVersion);
       expect(session.handshake.extensions.first.namespace, equals('router'));
 
       final event = await firstEvent.timeout(const Duration(seconds: 1));
@@ -176,7 +178,7 @@ void main() {
         lastArgs = args;
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -184,11 +186,15 @@ void main() {
         return _resp(<String, dynamic>{
           'type': 'Observation',
           'value': <String, dynamic>{
-            'semantics': const <Object>[],
-            'route_layers': const <Object>[
-              <String, dynamic>{'node': 1, 'name': 'Home'},
-            ],
-            'errors': const <Object>[],
+            'document': <String, dynamic>{
+              'core': <String, dynamic>{
+                'semantics': const <Object>[],
+                'route_layers': const <Object>[
+                  <String, dynamic>{'node': 1, 'name': 'Home'},
+                ],
+                'errors': const <Object>[],
+              },
+            },
             'stability': <String, dynamic>{
               'policy': 'action_relative',
               'terminated_by': 'idle',
@@ -196,7 +202,6 @@ void main() {
               'framework_busy': <String, dynamic>{'anyBusy': false},
               'extensions_busy': const <Object>[],
             },
-            'extensions': const <String, dynamic>{},
           },
         });
       });
@@ -226,16 +231,19 @@ void main() {
           calls.add((method: method, isolateId: iso, args: args));
           if (method == 'ext.leonard.core.handshake') {
             return _resp(<String, dynamic>{
-              'contractVersion': '2',
+              'protocolVersion': kLeonardProtocolVersion,
               'extensions': <Map<String, dynamic>>[],
             });
           }
           return _resp(<String, dynamic>{
             'type': 'Response',
             'value': <String, dynamic>{
-              'semantics': <Object>[],
-              'routes': <String>[],
-              'errors': <Object>[],
+              'document': <String, dynamic>{
+                'core': <String, dynamic>{
+                  'semantics': <Object>[],
+                  'errors': <Object>[],
+                },
+              },
               'stability': <String, dynamic>{
                 'policy': 'action_relative',
                 'terminated_by': 'idle',
@@ -243,7 +251,6 @@ void main() {
                 'framework_busy': <String, dynamic>{'anyBusy': false},
                 'extensions_busy': <Object>[],
               },
-              'extensions': <String, dynamic>{},
             },
           });
         });
@@ -258,7 +265,7 @@ void main() {
 
         expect(probe['isolate_id'], 'iso-test');
         expect(probe['handshake'], <String, dynamic>{
-          'contractVersion': '2',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[],
         });
         expect(
@@ -321,7 +328,7 @@ void main() {
         _clientWith((method, iso, args) async {
           if (method == 'ext.leonard.core.handshake') {
             return _resp(<String, dynamic>{
-              'contractVersion': '2',
+              'protocolVersion': kLeonardProtocolVersion,
               'extensions': <Map<String, dynamic>>[
                 for (final String ns in <String>['core', 'a', 'b', 'c'])
                   <String, dynamic>{'namespace': ns, 'tools': <String>[]},
@@ -331,8 +338,8 @@ void main() {
           return _resp(<String, dynamic>{
             'type': 'Observation',
             'value': <String, dynamic>{
-              'semantics': <Object>[],
-              'extensions': <String, dynamic>{
+              'document': <String, dynamic>{
+                'core': <String, dynamic>{'semantics': <Object>[]},
                 for (final String ns in <String>['a', 'b', 'c']) ns: fragment,
               },
             },
@@ -369,7 +376,7 @@ void main() {
         lastArgs = args;
         if (method == 'ext.leonard.core.handshake') {
           return _resp(<String, dynamic>{
-            'contractVersion': '1.0.0',
+            'protocolVersion': kLeonardProtocolVersion,
             'extensions': <Map<String, dynamic>>[],
           });
         }
@@ -456,7 +463,7 @@ void main() {
     test('end emits SessionEnded and disposes the client', () async {
       final fake = _FakeVmService(
         (method, iso, args) async => _resp(<String, dynamic>{
-          'contractVersion': '1.0.0',
+          'protocolVersion': kLeonardProtocolVersion,
           'extensions': <Map<String, dynamic>>[],
         }),
       );

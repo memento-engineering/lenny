@@ -19,6 +19,7 @@ register:
     - "adr-0001-declarative-perception-framework"
   obsoleted-by: null
   updated-by:
+    - "an-elapsed-time-is-read-from-the-clock-that-stamped-its-start"
     - "the-router-reads-the-route-when-its-observers-report-a-change"
   bead: "lenny-fokh1"
   legacy-id: null

@@ -2,9 +2,20 @@
 
 ## Unreleased
 
+- **Breaking:** the agent speaks
+  protocol version 3 only, in which a reply files every fragment under its
+  namespace in one `document`. A session with a host of another version, or of
+  none, stops at `start` with the new `ProtocolVersionError`, which names both
+  versions and, in a session with several hosts, the host.
+  `Observation.fromWire` is new and reads a reply. `Observation.fromJson` reads
+  only the typed form that `toJson` writes, so an observation an older run
+  recorded stays readable. A reply with no `document` map throws
+  `ObservationEnvelopeError`.
+  Migration: upgrade the app and the agent together, and read a reply with
+  `Observation.fromWire`.
 - **Breaking:** `CoreFragment.routeStack`, `RouteChange` and
   `CoreDiff.routeChanges` are removed. `routeLayers` and `routeLayerChanges`
-  take their place. A reply or a trajectory that still carries `routes`,
+  take their place. A trajectory that still carries `routes`,
   `routeStack` or `routeChanges` is read with that member passed over. The
   dogfood trace's `observation_summary` has `route_layers` in place of
   `route_stack`. The default prompt names route layers only.
@@ -12,9 +23,7 @@
   typed, with the same defaults as the app used: 32,768 bytes for the core,
   1,024 for an extension and 2,048 for all of a host's extensions.
   `LeonardConfig.coreBudgetBytes` is no longer sent to the app, and
-  `LeonardSession.captureRawProbe` returns the whole reply. An older
-  `leonard_flutter` still cuts at 32,768 bytes itself, so against one a raised
-  core budget has no effect until the app is upgraded.
+  `LeonardSession.captureRawProbe` returns the whole reply.
 - Leave an extension out of the observation diff when its data did not change.
   Before, every extension present in two observations in a row had an entry,
   and one that is not delta-friendly repeated its whole data twice in every

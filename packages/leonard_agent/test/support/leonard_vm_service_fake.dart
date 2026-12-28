@@ -9,20 +9,23 @@
 /// ```dart
 /// final fake = LeonardVmServiceFake(
 ///   handshakeResponse: <String, dynamic>{
-///     'protocolVersion': '2',
+///     'protocolVersion': kLeonardProtocolVersion,
 ///     'extensions': <dynamic>[],
 ///   },
 ///   observationBundle: <String, dynamic>{
-///     'semantics': <dynamic>[],
-///     'route_layers': <dynamic>[
-///       <String, dynamic>{'node': 1, 'name': 'Login'},
-///     ],
-///     'errors': <dynamic>[],
+///     'document': <String, dynamic>{
+///       'core': <String, dynamic>{
+///         'semantics': <dynamic>[],
+///         'route_layers': <dynamic>[
+///           <String, dynamic>{'node': 1, 'name': 'Login'},
+///         ],
+///         'errors': <dynamic>[],
+///       },
+///     },
 ///     'stability': <String, dynamic>{
 ///       'policy': 'action_relative',
 ///       'reason': 'idle',
 ///     },
-///     'extensions': <String, dynamic>{},
 ///   },
 ///   handlers: <String, Future<Map<String, dynamic>> Function(Map<String, dynamic>?)>{
 ///     'ext.leonard.router.navigate': (args) async =>

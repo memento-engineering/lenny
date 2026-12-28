@@ -23,7 +23,8 @@ register:
     - "adr-0002-perception-migration"
     - "leonard-reads-observations-from-the-genesis-tree-data-renderer"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-reply-files-every-fragment-under-its-namespace
   bead: "lenny-3pjxq"
   legacy-id: null
 ---

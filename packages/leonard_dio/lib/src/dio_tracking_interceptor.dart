@@ -2,29 +2,32 @@ import 'dart:collection';
 
 import 'package:dio/dio.dart';
 
+import 'dio_tracker.dart';
 import 'tracked_request.dart';
 
 /// Dio interceptor that tracks every request the host app issues, exposing
 /// in-flight and a small ring buffer of recent completions.
 class DioTrackingInterceptor extends Interceptor {
   DioTrackingInterceptor({DateTime Function()? clock})
-    : _now = clock ?? DateTime.now;
+    : tracker = DioTracker(clock: clock);
 
-  static const int _ringSize = 8;
   static const String _idKey = '_explorationDioId';
 
-  final Map<String, TrackedRequest> _inFlight = <String, TrackedRequest>{};
-  final Queue<CompletedRequest> _completed = Queue<CompletedRequest>();
-  final DateTime Function() _now;
+  /// Holds the requests this interceptor saw.
+  final DioTracker tracker;
+
   int _seq = 0;
 
-  /// Read-only view of in-flight requests keyed by id.
+  /// Read-only snapshot of in-flight requests keyed by id, in the order they
+  /// started.
   UnmodifiableMapView<String, TrackedRequest> get inFlight =>
-      UnmodifiableMapView<String, TrackedRequest>(_inFlight);
+      UnmodifiableMapView<String, TrackedRequest>(<String, TrackedRequest>{
+        for (final TrackedRequest request in tracker.current.inFlight)
+          request.id: request,
+      });
 
   /// Read-only snapshot of recent completions (oldest first).
-  List<CompletedRequest> get recentCompleted =>
-      List<CompletedRequest>.unmodifiable(_completed);
+  List<CompletedRequest> get recentCompleted => tracker.current.completed;
 
   String _idFor(RequestOptions o) {
     final existing = o.extra[_idKey];
@@ -37,13 +40,15 @@ class DioTrackingInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final id = _idFor(options);
-    _inFlight[id] = TrackedRequest(
-      id: id,
-      method: options.method.toUpperCase(),
-      host: options.uri.host,
-      path: options.uri.path,
-      startedAt: _now(),
-      cancelToken: options.cancelToken,
+    tracker.start(
+      TrackedRequest(
+        id: id,
+        method: options.method.toUpperCase(),
+        host: options.uri.host,
+        path: options.uri.path,
+        startedAt: tracker.now(),
+        cancelToken: options.cancelToken,
+      ),
     );
     handler.next(options);
   }
@@ -66,34 +71,20 @@ class DioTrackingInterceptor extends Interceptor {
   void _complete(RequestOptions opts, int? status) {
     final id = opts.extra[_idKey];
     if (id is! String) return;
-    final tracked = _inFlight.remove(id);
-    if (tracked == null) return;
-    _completed.addLast(
-      CompletedRequest(
-        id: tracked.id,
-        method: tracked.method,
-        host: tracked.host,
-        path: tracked.path,
-        status: status,
-        durationMs: tracked.elapsedMs(_now()),
-      ),
-    );
-    while (_completed.length > _ringSize) {
-      _completed.removeFirst();
-    }
+    tracker.complete(id, status);
   }
 
   /// Cancel every tracked in-flight request via its [CancelToken]. Returns
   /// the number of requests that were in-flight at call time.
   int cancelAll() {
-    final n = _inFlight.length;
-    for (final t in _inFlight.values) {
+    final List<TrackedRequest> inFlight = tracker.current.inFlight;
+    for (final t in inFlight) {
       try {
         t.cancelToken?.cancel('leonard_dio.cancel_in_flight');
       } catch (_) {
         // Best-effort cancellation; swallow per-token failures.
       }
     }
-    return n;
+    return inFlight.length;
   }
 }
