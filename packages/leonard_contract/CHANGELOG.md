@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An `ObservationTree` runs no frame between two reads. A change marks what it
+  concerns, and the next read builds it once, however often it changed. So a
+  failure of a build that is over by the next read is neither shown nor logged.
 - An observation names its revision. `ObservationTree.observe` answers a reader
   that names the revision it holds in `since` with the changes from there, as a
   JSON Patch. It returns the new `ObservationReply`, which has the whole
