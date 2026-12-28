@@ -6,6 +6,8 @@ import 'package:genesis_tree/genesis_tree.dart';
 import 'package:leonard_contract/leonard_contract.dart';
 import 'package:test/test.dart';
 
+import '../support/json_patch.dart';
+
 void main() {
   group('a kept tree', () {
     _test(
@@ -1090,6 +1092,354 @@ void main() {
     });
   });
 
+  group('a revision', () {
+    _test('names every reply and stays while nothing changed', () async {
+      final _Value<int> value = _Value<int>(1);
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _Shows(value, _count),
+      }).tree;
+
+      final ObservationReply first = tree.observe();
+      expect(first.revision, matches(RegExp(r'^[a-z0-9]+-1$')));
+      expect(first.base, isNull);
+      expect(first.changes, isNull);
+      expect(first.toJson(), <String, Object?>{
+        'revision': first.revision,
+        'document': <String, Object?>{
+          'a': <String, Object?>{'count': 1},
+        },
+      });
+      expect(first.toJson().keys, <String>['revision', 'document']);
+
+      expect(tree.observe().revision, first.revision);
+      value.set(2);
+      final String word = first.revision.split('-').first;
+      expect(tree.observe().revision, '$word-2');
+    });
+
+    _test('that is the newest gives no changes when nothing changed', () async {
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _good,
+      }).tree;
+      final String newest = tree.observe().revision;
+
+      final ObservationReply reply = tree.observe(since: newest);
+
+      expect(reply.revision, newest);
+      expect(reply.base, newest);
+      expect(reply.changes, isEmpty);
+      expect(reply.document, <String, Object?>{'a': _goodFragment});
+      expect(reply.toJson(), <String, Object?>{
+        'revision': newest,
+        'base': newest,
+        'changes': <Object?>[],
+      });
+      expect(reply.toJson().keys, <String>['revision', 'base', 'changes']);
+    });
+
+    _test('counts a top that is no Node as an empty fragment', () async {
+      final _Value<Component> shown = _Value<Component>(const Field('top', 1));
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _Shows(shown, (Component shown) => shown),
+      }).tree;
+      final ObservationReply one = tree.observe();
+      expect(one.document, <String, Object?>{'a': <String, Object?>{}});
+
+      shown.set(const Field('top', 2));
+      final ObservationReply two = tree.observe(since: one.revision);
+      expect(two.revision, one.revision);
+      expect(two.changes, isEmpty);
+
+      shown.set(_good);
+      final ObservationReply node = tree.observe(since: two.revision);
+      expect(node.revision, isNot(two.revision));
+      expect(node.document, <String, Object?>{'a': _goodFragment});
+      _expectApplies(node, two.document);
+
+      shown.set(const Field('top', 3));
+      final ObservationReply back = tree.observe(since: node.revision);
+      expect(back.revision, isNot(node.revision));
+      expect(back.document, one.document);
+      _expectApplies(back, node.document);
+    });
+
+    _test('stays for a new order of members and not for a new order of '
+        'items', () async {
+      Component keyed(String name) =>
+          Field(name, name, key: ValueKey<String>(name));
+      final _Value<List<String>> members = _Value<List<String>>(<String>[
+        'x',
+        'y',
+      ]);
+      final _Value<List<String>> items = _Value<List<String>>(<String>[
+        'x',
+        'y',
+        'z',
+      ]);
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'members': () => _Shows(
+          members,
+          (List<String> names) =>
+              Node('m', children: names.map(keyed).toList()),
+        ),
+        'items': () => _Shows(
+          items,
+          (List<String> names) => Node(
+            'i',
+            children: <Component>[
+              Sequence('list', children: names.map(keyed).toList()),
+            ],
+          ),
+        ),
+      }).tree;
+      final ObservationReply first = tree.observe();
+
+      members.set(<String>['y', 'x']);
+      final ObservationReply turned = tree.observe(since: first.revision);
+      expect(turned.document['members']!.keys, <String>['y', 'x']);
+      expect(turned.revision, first.revision);
+      expect(turned.changes, isEmpty);
+
+      items.set(<String>['z', 'x', 'y']);
+      final ObservationReply moved = tree.observe(since: first.revision);
+      expect(moved.revision, isNot(first.revision));
+      expect(moved.changes!.single, <String, Object?>{
+        'op': 'move',
+        'from': '/items/list/2',
+        'path': '/items/list/0',
+      });
+      _expectApplies(moved, first.document);
+    });
+
+    _test('gives each of two readers the changes from its own', () async {
+      final _Value<int> value = _Value<int>(0);
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _Shows(value, _count),
+        'b': () => _good,
+      }).tree;
+      final ObservationReply start = tree.observe();
+      final List<String> revisions = <String>[start.revision, start.revision];
+      final List<Object?> documents = <Object?>[start.document, start.document];
+
+      for (int state = 1; state <= 4; state++) {
+        value.set(state);
+        final int reader = state % 2;
+        final ObservationReply reply = tree.observe(since: revisions[reader]);
+        expect(reply.base, revisions[reader]);
+        documents[reader] = applyJsonPatch(documents[reader], reply.changes!);
+        expect(documents[reader], reply.document);
+        revisions[reader] = reply.revision;
+      }
+      // The one that did not ask last is a revision behind, and catches up.
+      expect(revisions[1], isNot(revisions[0]));
+      final ObservationReply last = tree.observe(since: revisions[1]);
+      documents[1] = applyJsonPatch(documents[1], last.changes!);
+
+      final Map<String, Object?> newest = <String, Object?>{
+        'a': <String, Object?>{'count': 4},
+        'b': _goodFragment,
+      };
+      expect(documents, <Object?>[newest, newest]);
+      expect(last.revision, revisions[0]);
+    });
+
+    _test('is dropped when it went unused for longest', () async {
+      final _Value<int> value = _Value<int>(1);
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _Shows(value, _count),
+      }).tree;
+      final List<ObservationReply> made = <ObservationReply>[
+        for (int count = 1; count <= 9; count++)
+          (() {
+            value.set(count);
+            return tree.observe();
+          })(),
+      ];
+      expect(<String>{
+        for (final ObservationReply reply in made) reply.revision,
+      }, hasLength(9));
+
+      final ObservationReply first = tree.observe(since: made[0].revision);
+      expect(first.base, isNull);
+      expect(first.changes, isNull);
+      expect(first.revision, made.last.revision);
+      expect(first.document, made.last.document);
+
+      final ObservationReply second = tree.observe(since: made[1].revision);
+      expect(second.base, made[1].revision);
+      _expectApplies(second, made[1].document);
+
+      for (int count = 10; count <= 17; count++) {
+        value.set(count);
+        final ObservationReply reply = tree.observe(since: made[1].revision);
+        expect(reply.base, made[1].revision);
+        expect(reply.changes, <Object?>[
+          <String, Object?>{
+            'op': 'replace',
+            'path': '/a/count',
+            'value': count,
+          },
+        ]);
+      }
+      // One that nobody named since is gone.
+      expect(tree.observe(since: made[2].revision).base, isNull);
+    });
+
+    _test('of another tree is unknown', () async {
+      final Map<String, Component Function()> sources =
+          <String, Component Function()>{'a': () => _good};
+      final String other = _Host(sources).tree.observe().revision;
+      final ObservationTree tree = _Host(sources).tree;
+      tree.observe();
+
+      final ObservationReply reply = tree.observe(since: other);
+
+      expect(reply.revision, isNot(other));
+      expect(reply.base, isNull);
+      expect(reply.changes, isNull);
+      expect(reply.toJson()['document'], <String, Object?>{'a': _goodFragment});
+    });
+
+    _test('escapes its namespace in a path', () async {
+      final _Value<int?> value = _Value<int?>(null);
+      Component show(int? value) =>
+          value == null ? const Fragment() : _count(value);
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a/b': () => _Shows(value, show),
+        'c~d': () => _Shows(value, show),
+      }).tree;
+      final ObservationReply empty = tree.observe();
+
+      value.set(1);
+      final ObservationReply joined = tree.observe(since: empty.revision);
+      expect(_paths(joined), <String>['/a~1b', '/c~0d']);
+      _expectApplies(joined, empty.document);
+
+      value.set(2);
+      final ObservationReply changed = tree.observe(since: joined.revision);
+      expect(_paths(changed), <String>['/a~1b/count', '/c~0d/count']);
+      _expectApplies(changed, joined.document);
+    });
+
+    _test('writes a namespace whole when it comes, goes, fails and '
+        'recovers', () async {
+      final _Value<Component> shown = _Value<Component>(const Fragment());
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _Shows(shown, (Component shown) => shown),
+        'other': () => _good,
+      }).tree;
+      ObservationReply last = tree.observe();
+      void expectChanges(List<Map<String, Object?>> changes) {
+        final ObservationReply reply = tree.observe(since: last.revision);
+        expect(reply.base, last.revision);
+        expect(reply.changes, changes);
+        expect(reply.revision == last.revision, changes.isEmpty);
+        _expectApplies(reply, last.document);
+        last = reply;
+      }
+
+      Map<String, Object?> add(Map<String, Object?> value) => <String, Object?>{
+        'op': 'add',
+        'path': '/a',
+        'value': value,
+      };
+      const Map<String, Object?> remove = <String, Object?>{
+        'op': 'remove',
+        'path': '/a',
+      };
+      final Map<String, Object?> one = _error(
+        'Bad state: one',
+        'building _Builds',
+      );
+      final Map<String, Object?> two = _error(
+        'Bad state: two',
+        'building _Builds',
+      );
+
+      shown.set(_good);
+      expectChanges(<Map<String, Object?>>[add(_goodFragment)]);
+      shown.set(const Fragment());
+      expectChanges(<Map<String, Object?>>[remove]);
+      shown.set(_good);
+      expectChanges(<Map<String, Object?>>[add(_goodFragment)]);
+
+      shown.set(_Builds((_) => throw StateError('one')));
+      expectChanges(<Map<String, Object?>>[remove, add(one)]);
+      expectChanges(<Map<String, Object?>>[]);
+      shown.set(_Builds((_) => throw StateError('two')));
+      expectChanges(<Map<String, Object?>>[remove, add(two)]);
+      shown.set(_good);
+      expectChanges(<Map<String, Object?>>[remove, add(_goodFragment)]);
+
+      // A failure that is over by the next read has mounted it afresh.
+      shown.set(_Builds((_) => throw StateError('between')));
+      await pumpEventQueue();
+      shown.set(_good);
+      expectChanges(<Map<String, Object?>>[remove, add(_goodFragment)]);
+
+      // The top is another one, or has another name.
+      shown.set(const Node('new', children: <Component>[Field('ok', false)]));
+      expectChanges(<Map<String, Object?>>[
+        remove,
+        add(<String, Object?>{'ok': false}),
+      ]);
+    });
+
+    _test('is the caller\'s to change', () async {
+      final _Value<int> value = _Value<int>(1);
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _Shows(value, (int value) {
+          return Node(
+            'a',
+            children: <Component>[
+              Sequence(
+                'list',
+                children: <Component>[
+                  for (int i = 0; i < value; i++)
+                    Node(
+                      'item',
+                      key: ValueKey<int>(i),
+                      children: <Component>[Field('i', i)],
+                    ),
+                ],
+              ),
+            ],
+          );
+        }),
+        'bad': () => throw StateError('boom'),
+      }).tree;
+      final String first = tree.observe().revision;
+      value.set(2);
+      final ObservationReply reply = tree.observe(since: first);
+      final String text = jsonEncode(<Object?>[reply.document, reply.changes]);
+
+      (reply.changes!.single['value']! as Map<String, Object?>).clear();
+      reply.changes!.single.clear();
+      reply.changes!.clear();
+      (reply.document['a']!['list']! as List<Object?>).clear();
+      (reply.document['bad']!['error']! as Map<String, Object?>).clear();
+      reply.document.clear();
+
+      final ObservationReply next = tree.observe(since: first);
+      expect(jsonEncode(<Object?>[next.document, next.changes]), text);
+      expect(next.revision, reply.revision);
+      tree.observe(since: next.revision).changes!.add(<String, Object?>{});
+      expect(tree.observe(since: next.revision).changes, isEmpty);
+    });
+
+    _test('is not given after dispose', () async {
+      final ObservationTree tree = _Host(<String, Component Function()>{
+        'a': () => _good,
+      }).tree;
+      final String revision = tree.observe().revision;
+
+      tree.dispose();
+
+      expect(tree.observe, throwsStateError);
+      expect(() => tree.observe(since: revision), throwsStateError);
+    });
+  });
+
   group('project', () {
     _test('project gives null for a namespace that failed whole or shows '
         'nothing', () async {
@@ -1258,6 +1608,19 @@ Map<String, Object?> _error(Object message, String context) =>
     <String, Object?>{
       'error': <String, Object?>{'message': message, 'context': context},
     };
+
+/// A [Node] that holds [value] alone.
+Component _count(int value) =>
+    Node('counter', children: <Component>[Field('count', value)]);
+
+/// Expects the changes of [reply] to turn [before] into its document.
+void _expectApplies(ObservationReply reply, Object? before) =>
+    expect(applyJsonPatch(before, reply.changes!), reply.document);
+
+/// The path of each of the changes of [reply].
+List<Object?> _paths(ObservationReply reply) => <Object?>[
+  for (final Map<String, Object?> change in reply.changes!) change['path'],
+];
 
 /// What stands in the place of a part that failed, by default a [JsonData].
 Map<String, Object?> _part(Object message, {Object? context}) =>
